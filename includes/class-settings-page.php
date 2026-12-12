@@ -140,6 +140,9 @@ class WPASB_Settings_Page {
 		// Unticked checkboxes post nothing. The marker field says the form
 		// was really submitted, so a missing box means "off".
 		if ( isset( $input['present'] ) ) {
+			// cf_seen is set only by detect_cloudflare(), never by the form.
+			unset( $input['cf_seen'] );
+
 			foreach ( [ 'limiter_remaining', 'author_archives', 'hsts' ] as $key ) {
 				if ( ! isset( $input[ $key ] ) ) {
 					$input[ $key ] = false;
@@ -1024,10 +1027,14 @@ class WPASB_Settings_Page {
 	 * Login limiter: remaining-attempts message, IP allowlist, proxy mode.
 	 */
 	private function render_limiter_fields( $active ) {
+		// Settles auto mode before showing it, even while the limiter is off.
+		WPASB_Security::detect_cloudflare();
+
 		$settings = WPASB_Security::settings();
 		$conflict = WPASB_Security::conflict();
 		$proxy    = $settings['proxy_mode'];
 		$your_ip  = WPASB_Security::client_ip();
+		$via_cf   = WPASB_Security::via_cloudflare();
 		?>
 		<div class="wpasb-module-settings wpasb-security-settings" id="wpasb-panel-login-limiter" <?php echo $active ? '' : 'hidden'; ?>>
 			<input type="hidden" name="<?php echo esc_attr( $this->security_name( 'present' ) ); ?>" value="1">
@@ -1069,10 +1076,29 @@ class WPASB_Settings_Page {
 				<p class="wpasb-field">
 					<label class="wpasb-field-label" for="wpasb-sec-proxy"><?php esc_html_e( 'Visitor IP comes from', 'wp-admin-speedboost' ); ?></label>
 					<select class="wpasb-select" id="wpasb-sec-proxy" name="<?php echo esc_attr( $this->security_name( 'proxy_mode' ) ); ?>">
-						<option value="remote" <?php selected( 'remote', $proxy ); ?>><?php esc_html_e( 'The connection (REMOTE_ADDR)', 'wp-admin-speedboost' ); ?></option>
+						<option value="auto" <?php selected( 'auto', $proxy ); ?>><?php esc_html_e( 'Automatic (detect Cloudflare)', 'wp-admin-speedboost' ); ?></option>
 						<option value="cloudflare" <?php selected( 'cloudflare', $proxy ); ?>><?php esc_html_e( 'Cloudflare (CF-Connecting-IP)', 'wp-admin-speedboost' ); ?></option>
+						<option value="remote" <?php selected( 'remote', $proxy ); ?>><?php esc_html_e( 'The connection only (REMOTE_ADDR)', 'wp-admin-speedboost' ); ?></option>
 					</select>
-					<span class="wpasb-field-help"><?php esc_html_e( 'Choose Cloudflare only if the site is proxied through it. The header is trusted only from Cloudflare addresses.', 'wp-admin-speedboost' ); ?></span>
+					<span class="wpasb-field-help">
+						<?php
+						if ( 'auto' === $proxy ) {
+							if ( ! empty( $settings['cf_seen'] ) ) {
+								esc_html_e( 'Cloudflare detected on your admin visits, so the visitor IP is read from CF-Connecting-IP.', 'wp-admin-speedboost' );
+							} else {
+								esc_html_e( 'Cloudflare not detected, so the visitor IP is the connection address.', 'wp-admin-speedboost' );
+							}
+							echo ' ';
+						}
+						esc_html_e( 'CF-Connecting-IP is only read from Cloudflare addresses.', 'wp-admin-speedboost' );
+						?>
+					</span>
+					<?php if ( 'remote' === $proxy && $via_cf ) : ?>
+						<span class="wpasb-field-warning">
+							<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+							<span><?php esc_html_e( 'This site is behind Cloudflare. With this setting every visitor counts as a Cloudflare address, so one attacker can lock everyone out. Choose Automatic or Cloudflare.', 'wp-admin-speedboost' ); ?></span>
+						</span>
+					<?php endif; ?>
 				</p>
 			</div>
 

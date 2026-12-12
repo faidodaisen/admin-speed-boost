@@ -112,9 +112,28 @@ check( 'empty list never matches', ! $I::in_list( '1.1.1.1', [] ) );
 // ------------------------------------------------------------------ settings
 $S = 'WPASB_Security';
 $d = $S::clean( null );
-check( 'settings defaults', true === $d['limiter_remaining'] && [] === $d['allowlist'] && 'remote' === $d['proxy_mode'] && false === $d['hsts'] && false === $d['author_archives'] );
+check( 'settings defaults', true === $d['limiter_remaining'] && [] === $d['allowlist'] && 'auto' === $d['proxy_mode'] && false === $d['cf_seen'] && false === $d['hsts'] && false === $d['author_archives'] );
 $c = $S::clean( [ 'proxy_mode' => 'x-forwarded-for', 'hsts' => '1', 'allowlist' => "1.2.3.4\nnope", 'extra' => 1 ] );
-check( 'unknown proxy mode falls back to remote', 'remote' === $c['proxy_mode'] );
+check( 'unknown proxy mode falls back to auto', 'auto' === $c['proxy_mode'] );
+foreach ( [ 'auto', 'cloudflare', 'remote' ] as $m ) {
+	check( "proxy mode $m kept", $m === $S::clean( [ 'proxy_mode' => $m ] )['proxy_mode'] );
+}
+check( 'cf_seen kept', true === $S::clean( [ 'cf_seen' => 1 ] )['cf_seen'] );
+
+// ------------------------------------------------------------------ auto proxy mode
+check( 'auto, not seen => remote', 'remote' === $S::effective_proxy_mode( [ 'proxy_mode' => 'auto', 'cf_seen' => false ] ) );
+check( 'auto, seen => cloudflare', 'cloudflare' === $S::effective_proxy_mode( [ 'proxy_mode' => 'auto', 'cf_seen' => true ] ) );
+check( 'cloudflare always => cloudflare', 'cloudflare' === $S::effective_proxy_mode( [ 'proxy_mode' => 'cloudflare', 'cf_seen' => false ] ) );
+check( 'remote ignores seen', 'remote' === $S::effective_proxy_mode( [ 'proxy_mode' => 'remote', 'cf_seen' => true ] ) );
+check( 'missing mode => remote', 'remote' === $S::effective_proxy_mode( [] ) );
+check( 'via CF: edge v4 + header', $S::via_cloudflare( [ 'REMOTE_ADDR' => '172.70.1.2', 'HTTP_CF_CONNECTING_IP' => '203.0.113.5' ] ) );
+check( 'via CF: edge v6 + header', $S::via_cloudflare( [ 'REMOTE_ADDR' => '2a06:98c0:3600::103', 'HTTP_CF_CONNECTING_IP' => '2001:db8::1' ] ) );
+check( 'not via CF: edge, no header', ! $S::via_cloudflare( [ 'REMOTE_ADDR' => '172.70.1.2' ] ) );
+check( 'not via CF: edge, junk header', ! $S::via_cloudflare( [ 'REMOTE_ADDR' => '172.70.1.2', 'HTTP_CF_CONNECTING_IP' => 'evil' ] ) );
+check( 'not via CF: direct + forged header', ! $S::via_cloudflare( [ 'REMOTE_ADDR' => '198.51.100.4', 'HTTP_CF_CONNECTING_IP' => '203.0.113.5' ] ) );
+check( 'not via CF: WARP exit is outside the edge list', ! $S::via_cloudflare( [ 'REMOTE_ADDR' => '104.28.209.115', 'HTTP_CF_CONNECTING_IP' => '203.0.113.5' ] ) );
+check( 'not via CF: no REMOTE_ADDR', ! $S::via_cloudflare( [ 'HTTP_CF_CONNECTING_IP' => '203.0.113.5' ] ) );
+check( 'not via CF: array header', ! $S::via_cloudflare( [ 'REMOTE_ADDR' => '172.70.1.2', 'HTTP_CF_CONNECTING_IP' => [ 'x' ] ] ) );
 check( 'hsts truthy', true === $c['hsts'] );
 check( 'allowlist cleaned in settings', [ '1.2.3.4' ] === $c['allowlist'] );
 check( 'unknown keys dropped', ! isset( $c['extra'] ) );

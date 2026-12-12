@@ -34,13 +34,19 @@ class WPASB_Security {
 	private static $settings = null;
 
 	/**
-	 * @return array{limiter_remaining:bool, allowlist:string[], proxy_mode:string, author_archives:bool, hsts:bool}
+	 * proxy_mode: 'auto' reads CF-Connecting-IP only after an administrator's
+	 * own request has shown the site is behind Cloudflare (cf_seen);
+	 * 'cloudflare' always reads it from Cloudflare addresses; 'remote' never
+	 * reads it.
+	 *
+	 * @return array{limiter_remaining:bool, allowlist:string[], proxy_mode:string, cf_seen:bool, author_archives:bool, hsts:bool}
 	 */
 	public static function defaults() {
 		return [
 			'limiter_remaining' => true,
 			'allowlist'         => [],
-			'proxy_mode'        => 'remote',
+			'proxy_mode'        => 'auto',
+			'cf_seen'           => false,
 			'author_archives'   => false,
 			'hsts'              => false,
 		];
@@ -57,14 +63,16 @@ class WPASB_Security {
 		$input = is_array( $input ) ? $input : [];
 		$out   = self::defaults();
 
-		foreach ( [ 'limiter_remaining', 'author_archives', 'hsts' ] as $key ) {
+		foreach ( [ 'limiter_remaining', 'cf_seen', 'author_archives', 'hsts' ] as $key ) {
 			if ( array_key_exists( $key, $input ) ) {
 				$out[ $key ] = ! empty( $input[ $key ] );
 			}
 		}
 
-		if ( isset( $input['proxy_mode'] ) && 'cloudflare' === $input['proxy_mode'] ) {
-			$out['proxy_mode'] = 'cloudflare';
+		// Anything unknown falls back to auto, which trusts no header until
+		// an administrator's request has confirmed Cloudflare.
+		if ( isset( $input['proxy_mode'] ) && in_array( $input['proxy_mode'], [ 'auto', 'cloudflare', 'remote' ], true ) ) {
+			$out['proxy_mode'] = $input['proxy_mode'];
 		}
 
 		if ( isset( $input['allowlist'] ) ) {
@@ -111,13 +119,76 @@ class WPASB_Security {
 	}
 
 	/**
+	 * The mode the IP resolver actually uses: 'cloudflare' or 'remote'.
+	 *
+	 * @param array $settings Cleaned settings.
+	 */
+	public static function effective_proxy_mode( $settings ) {
+		$mode = isset( $settings['proxy_mode'] ) ? $settings['proxy_mode'] : 'auto';
+
+		if ( 'cloudflare' === $mode || ( 'auto' === $mode && ! empty( $settings['cf_seen'] ) ) ) {
+			return 'cloudflare';
+		}
+
+		return 'remote';
+	}
+
+	/**
 	 * The visitor's IP under the configured proxy mode.
 	 */
 	public static function client_ip() {
 		self::load_ip();
-		$settings = self::settings();
 
-		return WPASB_Security_IP::resolve( $settings['proxy_mode'] );
+		return WPASB_Security_IP::resolve( self::effective_proxy_mode( self::settings() ) );
+	}
+
+	/**
+	 * Whether this request reached PHP through Cloudflare: the connection is
+	 * a Cloudflare (or filtered trusted proxy) address and carries a valid
+	 * CF-Connecting-IP. Pure CPU, no query.
+	 *
+	 * @param array|null $server Defaults to $_SERVER (injectable for tests).
+	 */
+	public static function via_cloudflare( $server = null ) {
+		self::load_ip();
+
+		if ( null === $server ) {
+			$server = $_SERVER;
+		}
+
+		$remote = isset( $server['REMOTE_ADDR'] ) && is_string( $server['REMOTE_ADDR'] ) ? $server['REMOTE_ADDR'] : '';
+		$header = isset( $server['HTTP_CF_CONNECTING_IP'] ) && is_string( $server['HTTP_CF_CONNECTING_IP'] ) ? $server['HTTP_CF_CONNECTING_IP'] : '';
+
+		return '' !== WPASB_Security_IP::normalize( $header )
+			&& WPASB_Security_IP::in_list( $remote, WPASB_Security_IP::trusted_proxies( WPASB_Security_IP::MODE_CLOUDFLARE ) );
+	}
+
+	/**
+	 * Auto proxy mode. Only a logged-in administrator's request decides
+	 * whether the site is behind Cloudflare. A per-request guess would let
+	 * anyone forge CF-Connecting-IP on a site that is not behind Cloudflare
+	 * (a Cloudflare Worker fetching the origin directly connects from a
+	 * Cloudflare address and may set that header to any value). Writes only
+	 * when the answer changes.
+	 */
+	public static function detect_cloudflare() {
+		if ( ! function_exists( 'current_user_can' ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$settings = self::settings();
+		if ( 'auto' !== $settings['proxy_mode'] ) {
+			return;
+		}
+
+		$seen = self::via_cloudflare();
+		if ( $seen === $settings['cf_seen'] ) {
+			return;
+		}
+
+		$settings['cf_seen'] = $seen;
+		update_option( self::OPTION, $settings );
+		self::flush_settings();
 	}
 
 	/**

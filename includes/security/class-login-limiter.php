@@ -155,7 +155,7 @@ class WPASB_Login_Limiter {
 
 	private function ip() {
 		if ( null === $this->ip ) {
-			$this->ip = WPASB_Security_IP::resolve( $this->settings['proxy_mode'] );
+			$this->ip = WPASB_Security_IP::resolve( WPASB_Security::effective_proxy_mode( $this->settings ) );
 		}
 
 		return $this->ip;

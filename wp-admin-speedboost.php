@@ -3,7 +3,7 @@
  * Plugin Name:       WP Admin Speedboost & Security
  * Plugin URI:        https://fidodesign.dev/
  * Description:       Modular WordPress admin performance and security toolkit. 24 toggle-able modules: heartbeat throttle, dashboard widget cleanup, disable comments, REST lockdown, emoji/oEmbed disable, jQuery Migrate kill, classic editor, XML-RPC disable, hide login URL, login attempt limiter, user enumeration block, security headers, custom login page, duplicate page & post, admin menu editor, and more. Plus a database cleanup that shows every record before it deletes anything.
- * Version:           1.11.0
+ * Version:           1.11.1
  * Requires at least: 5.6
  * Tested up to:      7.1
  * Requires PHP:      7.4
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WPASB_VERSION', '1.11.0' );
+define( 'WPASB_VERSION', '1.11.1' );
 define( 'WPASB_FILE', __FILE__ );
 define( 'WPASB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPASB_URL', plugin_dir_url( __FILE__ ) );
@@ -30,7 +30,7 @@ define( 'WPASB_OPTION', 'wpasb_modules' );
 
 // Schema / upgrade-routine version, independent of the plugin version. Bump it
 // when the attempts table or a stored option changes shape.
-define( 'WPASB_DB_VERSION', '1' );
+define( 'WPASB_DB_VERSION', '2' );
 
 require_once WPASB_DIR . 'includes/module-labels.php';
 require_once WPASB_DIR . 'includes/class-hide-login.php';

@@ -54,6 +54,17 @@ class WPASB_Plugin {
 			// Self-heal the prune schedule in both directions. Reads the
 			// autoloaded cron option only; writes only when out of step.
 			add_action( 'admin_init', [ $this, 'sync_security_cron' ] );
+
+			// Auto proxy mode learns from the administrator's own requests
+			// whether the site is behind Cloudflare.
+			add_action( 'admin_init', [ $this, 'detect_proxy' ], 20 );
+		}
+	}
+
+	public function detect_proxy() {
+		if ( $this->limiter_active() ) {
+			require_once WPASB_DIR . 'includes/security/class-security.php';
+			WPASB_Security::detect_cloudflare();
 		}
 	}
 

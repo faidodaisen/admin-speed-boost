@@ -33,6 +33,7 @@ class WPASB_Security_Install {
 		}
 
 		self::migrate_updater_storage();
+		self::migrate_proxy_mode();
 
 		update_option( WPASB_Security::DB_OPTION, WPASB_DB_VERSION, true );
 	}
@@ -59,6 +60,26 @@ class WPASB_Security_Install {
 		// sites activated that way paid a query on every request to read them.
 		if ( function_exists( 'wp_set_option_autoload' ) && false !== get_option( WPASB_OPTION, false ) ) {
 			wp_set_option_autoload( WPASB_OPTION, true );
+		}
+	}
+
+	/**
+	 * 1.11.0 defaulted to 'remote', which behind Cloudflare counts every
+	 * visitor as a Cloudflare address. Sites still on that default move to
+	 * 'auto'; it behaves exactly like 'remote' until an administrator's
+	 * request shows the site is behind Cloudflare. Runs once, on the first
+	 * request after updating from schema 1.
+	 */
+	private static function migrate_proxy_mode() {
+		if ( '1' !== get_option( WPASB_Security::DB_OPTION ) ) {
+			return;
+		}
+
+		$settings = get_option( WPASB_Security::OPTION );
+		if ( is_array( $settings ) && isset( $settings['proxy_mode'] ) && 'remote' === $settings['proxy_mode'] ) {
+			$settings['proxy_mode'] = 'auto';
+			update_option( WPASB_Security::OPTION, $settings );
+			WPASB_Security::flush_settings();
 		}
 	}
 

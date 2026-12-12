@@ -4,7 +4,7 @@ Tags: performance, security, login limit, admin, speed
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.11.0
+Stable tag: 1.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,7 +52,7 @@ Attempts are kept in one small table (`wp_wpasb_login_attempts`), not in the opt
 
 The limiter counts per IP, so a botnet spreading guesses over thousands of IPs is slowed but not stopped. Use strong passwords as well.
 
-Behind Cloudflare, set Proxy mode to Cloudflare. The visitor IP is then read from the CF-Connecting-IP header, but only when the request really comes from a Cloudflare address, so the header cannot be forged. Other proxies can be added with the `wpasb_trusted_proxies` filter.
+Proxy mode is Automatic by default. When an administrator's own admin visit arrives through Cloudflare, the limiter starts reading the visitor IP from the CF-Connecting-IP header; until then it uses the connection address. Only a logged-in administrator's request can switch this on, because on a site that is not behind Cloudflare anyone could send that header from a Cloudflare Worker. Choose Cloudflare to read the header from the start, or The connection only to never read it. The header is only read from Cloudflare addresses. If your origin server can be reached without going through Cloudflare, lock that down (Authenticated Origin Pulls or a firewall that allows only Cloudflare), otherwise the header can still be forged. Other proxies can be added with the `wpasb_trusted_proxies` filter.
 
 The limiter stays off, with a notice, while Wordfence, Solid Security, Limit Login Attempts (Reloaded) or Loginizer is active.
 
@@ -169,6 +169,10 @@ Add `define( 'WPASB_DISABLE_HIDE_LOGIN', true );` to wp-config.php, or rename th
 OPTIMIZE TABLE on InnoDB triggers a full table rebuild and locks the table, which is risky on a live site and reclaims little space. InnoDB manages its own free space. Set the `wpasb_optimize_innodb` filter to true to force it.
 
 == Changelog ==
+
+= 1.11.1 =
+* Fixed: Behind Cloudflare, the Login Attempt Limiter counted every visitor as a Cloudflare address unless Proxy mode was changed by hand, so one attacker could lock everyone out. Proxy mode now defaults to Automatic: once an administrator's admin visit comes through Cloudflare, the visitor IP is read from CF-Connecting-IP. Sites updating from 1.11.0 with the old default move to Automatic; a site that picked Cloudflare keeps it.
+* Added: A warning on the limiter settings when Proxy mode is The connection only but the site is behind Cloudflare.
 
 = 1.11.0 =
 * Added: Security modules, all off by default: Login Attempt Limiter, Block User Enumeration, Disable File Editor, Hide WordPress Version, Registration Guard and Security Headers. See Security modules above.
