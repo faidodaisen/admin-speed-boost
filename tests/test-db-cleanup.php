@@ -17,6 +17,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 );
 }
 
+// Since 1.11.0 the admin-only classes are loaded only when is_admin(), and
+// WP-CLI is not wp-admin.
+if ( ! class_exists( 'WPASB_DB_Cleanup' ) ) {
+	require_once WPASB_DIR . 'includes/class-db-cleanup.php';
+}
+
 // eval-file runs inside a function, so the counters must be declared global to
 // be the same variables asb_check() updates.
 global $wpdb, $fail, $pass;

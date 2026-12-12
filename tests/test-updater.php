@@ -24,7 +24,8 @@ $GLOBALS['wpasb_test'] = [
 ];
 
 function get_option( $k, $d = false ) { return $GLOBALS['wpasb_test']['options'][ $k ] ?? $d; }
-function update_option( $k, $v ) { $GLOBALS['wpasb_test']['options'][ $k ] = $v; return true; }
+function update_option( $k, $v, $autoload = null ) { $GLOBALS['wpasb_test']['options'][ $k ] = $v; $GLOBALS['wpasb_test']['autoload'][ $k ] = $autoload; return true; }
+function delete_option( $k ) { unset( $GLOBALS['wpasb_test']['options'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['wpasb_test']['transients'][ $k ] ?? false; }
 function set_transient( $k, $v, $t = 0 ) { $GLOBALS['wpasb_test']['transients'][ $k ] = $v; return true; }
 function delete_transient( $k ) { unset( $GLOBALS['wpasb_test']['transients'][ $k ] ); return true; }
@@ -211,6 +212,27 @@ WPASB_Updater::latest_release();
 $GLOBALS['wpasb_test']['http'] = [ 'response' => [ 'code' => 500 ], 'body' => '' ];
 check( 'second call served from cache', '1.6.0' === ( WPASB_Updater::latest_release()['version'] ?? null ) );
 check( 'force bypasses cache', null === WPASB_Updater::latest_release( true ) );
+
+echo "\nCache storage (autoloaded option, no transient)\n";
+reset_state( [ release( 'v1.6.0', [ 'body' => str_repeat( "- a long line of release notes\n", 200 ) ] ) ] );
+WPASB_Updater::latest_release();
+$cache = $GLOBALS['wpasb_test']['options'][ WPASB_Updater::CACHE_KEY ] ?? null;
+check( 'lookup cached in the wpasb_update_cache option', is_array( $cache ) && '1.6.0' === $cache['release']['version'] );
+check( 'cache option written with autoload on', true === ( $GLOBALS['wpasb_test']['autoload'][ WPASB_Updater::CACHE_KEY ] ?? null ) );
+check( 'no transient written', [] === $GLOBALS['wpasb_test']['transients'] );
+check( 'cache carries its own expiry (~6 h)', abs( $cache['expires'] - ( time() + WPASB_Updater::CACHE_TTL ) ) <= 2 );
+check( 'long release notes trimmed in the cache', strlen( $cache['release']['notes'] ) <= WPASB_Updater::NOTES_MAX && strlen( $cache['release']['notes'] ) > 1000 );
+$GLOBALS['wpasb_test']['options'][ WPASB_Updater::CACHE_KEY ]['expires'] = time() - 1;
+$GLOBALS['wpasb_test']['http'] = [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ release( 'v1.7.0' ) ] ) ];
+check( 'expired cache triggers a fresh lookup', '1.7.0' === ( WPASB_Updater::latest_release()['version'] ?? null ) );
+reset_state( [], 500 );
+WPASB_Updater::latest_release();
+$cache = $GLOBALS['wpasb_test']['options'][ WPASB_Updater::CACHE_KEY ] ?? null;
+check( 'failure cached for 30 minutes only', abs( $cache['expires'] - ( time() + WPASB_Updater::ERROR_TTL ) ) <= 2 && null === $cache['release'] );
+$GLOBALS['wpasb_test']['transients'][ WPASB_Updater::LEGACY_CACHE_KEY ] = [ 'release' => null ];
+$u->clear_cache();
+check( 'clear_cache drops the option', ! isset( $GLOBALS['wpasb_test']['options'][ WPASB_Updater::CACHE_KEY ] ) );
+check( 'clear_cache drops the pre-1.11 transient', ! isset( $GLOBALS['wpasb_test']['transients'][ WPASB_Updater::LEGACY_CACHE_KEY ] ) );
 
 echo "\nView-details modal\n";
 reset_state( [ release( 'v1.6.0' ) ] );

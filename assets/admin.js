@@ -160,7 +160,7 @@
 		// disclosures, nonces and cleanup controls are deliberately excluded.
 		function trackedFields() {
 			return Array.prototype.slice.call(
-				form.querySelectorAll( '.wpasb-module-input, #wpasb-login-slug, #wpasb-login-redirect, #wpasb-splash-id' )
+				form.querySelectorAll( '.wpasb-module-input, #wpasb-login-slug, #wpasb-login-redirect, #wpasb-splash-id, .wpasb-security-settings [id^="wpasb-sec-"]' )
 			);
 		}
 
@@ -318,6 +318,9 @@
 		form.addEventListener( 'change', function ( event ) {
 			if ( event.target.classList.contains( 'wpasb-module-input' ) ) {
 				refresh();
+			} else if ( event.target.closest( '.wpasb-security-settings' ) ) {
+				// Security sub-fields: show the save bar like any other edit.
+				updateCounts();
 			}
 		} );
 
@@ -327,6 +330,8 @@
 				if ( row ) {
 					syncRow( row );
 				}
+				updateCounts();
+			} else if ( event.target.closest( '.wpasb-security-settings' ) ) {
 				updateCounts();
 			}
 		} );

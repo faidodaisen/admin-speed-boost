@@ -90,5 +90,29 @@ function wpasb_module_labels() {
 			'name'        => __( 'Custom Login Page', 'wp-admin-speedboost' ),
 			'description' => __( 'Restyle wp-login.php into a split-screen layout: login form on the left with your site logo, a splash image on the right. Choose the splash image below. A bundled image is used until you pick one.', 'wp-admin-speedboost' ),
 		],
+		'login-limiter'         => [
+			'name'        => __( 'Login Attempt Limiter', 'wp-admin-speedboost' ),
+			'description' => __( 'Lock out an IP and username after 5 failed logins in 15 minutes, for 15 minutes; the 4th lockout in a day lasts 24 hours. Covers wp-login.php, the hidden login URL, WooCommerce, XML-RPC and application passwords. Locked attempts are refused before the password is checked.', 'wp-admin-speedboost' ),
+		],
+		'user-enum-block'       => [
+			'name'        => __( 'Block User Enumeration', 'wp-admin-speedboost' ),
+			'description' => __( 'Stop logged-out visitors discovering usernames: ?author=N returns a 404, the users sitemap and oEmbed author fields are removed, and login and lost-password messages no longer say whether an account exists.', 'wp-admin-speedboost' ),
+		],
+		'disable-file-editor'   => [
+			'name'        => __( 'Disable File Editor', 'wp-admin-speedboost' ),
+			'description' => __( 'Remove the theme and plugin file editors from wp-admin, so a stolen admin login cannot be used to edit PHP files. Same as DISALLOW_FILE_EDIT in wp-config.php.', 'wp-admin-speedboost' ),
+		],
+		'hide-wp-version'       => [
+			'name'        => __( 'Hide WordPress Version', 'wp-admin-speedboost' ),
+			'description' => __( 'Remove the generator tag and replace the WordPress version in core asset URLs with a short hash. The hash changes on every WordPress update, so browser caches still refresh.', 'wp-admin-speedboost' ),
+		],
+		'registration-guard'    => [
+			'name'        => __( 'Registration Guard', 'wp-admin-speedboost' ),
+			'description' => __( 'Refuse to save Administrator, or any role that can manage options or users, as the default role for new users, and warn if it is already set.', 'wp-admin-speedboost' ),
+		],
+		'security-headers'      => [
+			'name'        => __( 'Security Headers', 'wp-admin-speedboost' ),
+			'description' => __( 'Send X-Content-Type-Options, X-Frame-Options, Referrer-Policy and a minimal Permissions-Policy on the public site. HSTS is optional and only sent over HTTPS. No Content-Security-Policy.', 'wp-admin-speedboost' ),
+		],
 	];
 }

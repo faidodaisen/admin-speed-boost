@@ -1,20 +1,20 @@
-=== WP Admin Speedboost ===
+=== WP Admin Speedboost & Security ===
 Contributors: fidodesign
-Tags: performance, admin, optimization, speed, duplicate post
+Tags: performance, security, login limit, admin, speed
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Modular wp-admin performance booster. 18 toggle-able optimisations plus a database cleanup that shows you every record before it deletes anything. Make wp-admin fast.
+Modular wp-admin performance and security toolkit. 24 toggle-able modules, including a login attempt limiter, plus a database cleanup that shows you every record before it deletes anything.
 
 == Description ==
 
-WP Admin Speedboost packages 18 individually toggle-able admin optimisations into a single settings page.
+WP Admin Speedboost & Security packages 24 individually toggle-able admin optimisations and security hardening modules into a single settings page.
 
-Every module is off-switchable, nothing is hidden, and no external service is contacted.
+Every module is off-switchable and nothing is hidden. The only outside service the plugin contacts is GitHub (api.github.com), to check for its own updates at most every six hours. None of the security modules contact anything.
 
 = Modules =
 
@@ -35,6 +35,36 @@ Every module is off-switchable, nothing is hidden, and no external service is co
 * Disable XML-RPC - on by default. Blocks xmlrpc.php, pingbacks and the RSD link.
 * Duplicate Page & Post - on by default. Adds a Duplicate row action and a "Copy to a new draft" editor button.
 * Admin Menu Editor - off by default. Hide, rename and reorder wp-admin menu items (hidden items have their pages blocked too), managed under Speedboost > Admin Menu.
+* Login Attempt Limiter - off by default. Locks an IP and username out after 5 failed logins in 15 minutes.
+* Block User Enumeration - off by default. Stops logged-out visitors discovering usernames.
+* Disable File Editor - off by default. Removes the theme and plugin file editors.
+* Hide WordPress Version - off by default. Removes the generator tag and hashes the version in core asset URLs.
+* Registration Guard - off by default. Refuses Administrator, or any role that can manage options or users, as the default role for new users.
+* Security Headers - off by default. Sends basic security headers on the public site.
+
+= Security modules =
+
+All six security modules are off after install and after an update. Switch on the ones you want under Speedboost > Modules > Security & access.
+
+**Login Attempt Limiter.** 5 failed logins for the same username from one IP within 15 minutes lock that IP and username out for 15 minutes. The 4th lockout within 24 hours lasts 24 hours. 20 failures from one IP across any usernames lock that IP. It works on authentication itself, so it covers wp-login.php, the Hide Login URL, WooCommerce My Account, XML-RPC and application passwords. A locked attempt is refused before WordPress checks the password, so an attack costs the server less, not more. Add your own IP or range to the allowlist (one per line, CIDR accepted) so you cannot lock yourself out.
+
+Attempts are kept in one small table (`wp_wpasb_login_attempts`), not in the options table. Expired rows are removed by a daily cron and during normal use, and the table is capped at 50,000 rows. Ordinary page views run no extra queries.
+
+The limiter counts per IP, so a botnet spreading guesses over thousands of IPs is slowed but not stopped. Use strong passwords as well.
+
+Behind Cloudflare, set Proxy mode to Cloudflare. The visitor IP is then read from the CF-Connecting-IP header, but only when the request really comes from a Cloudflare address, so the header cannot be forged. Other proxies can be added with the `wpasb_trusted_proxies` filter.
+
+The limiter stays off, with a notice, while Wordfence, Solid Security, Limit Login Attempts (Reloaded) or Loginizer is active.
+
+**Block User Enumeration.** `?author=N` returns a 404 to logged-out visitors, the users sitemap is removed, oEmbed responses no longer carry the author name or URL, and login and lost-password messages no longer say whether an account exists (WooCommerce too). An extra option also returns a 404 for author archives to logged-out visitors. `readme.html` and `license.txt` in the WordPress root still show the version; delete them or block them on the server.
+
+**Hide WordPress Version.** The version in core script and style URLs is replaced by a short hash rather than removed, so browsers still fetch fresh files after a WordPress update.
+
+**Security Headers.** X-Content-Type-Options, X-Frame-Options SAMEORIGIN, Referrer-Policy strict-origin-when-cross-origin and a Permissions-Policy that turns off camera, microphone and geolocation, on the public site only (WordPress already sends its own on the admin and login screens). HSTS is a separate option, sent only over HTTPS. No Content-Security-Policy, because a wrong one breaks sites. A page cache or CDN may strip or replace these headers.
+
+**Locked out?** Add `define( 'WPASB_SECURITY_SAFE_MODE', true );` to wp-config.php. Every security module stops at once, without touching the database. Remove the line once the setting is fixed.
+
+The plugin never writes to .htaccess or wp-config.php.
 
 = Duplicate Page & Post =
 
@@ -104,6 +134,10 @@ The settings page also displays recommended wp-config.php constants and live OPc
 * `wpasb_duplicate_skipped_meta` - meta keys not carried into the copy
 * `wpasb_duplicate_title_suffix` - the suffix appended to a copy's title, default `(Copy)`
 * `wpasb_post_duplicated` - action fired after a copy is created, receives the new ID and the source post
+* `wpasb_trusted_proxies` - proxy IP ranges whose forwarded visitor IP is trusted in Cloudflare mode
+* `wpasb_login_limiter_policy` - limits and lock durations for the login limiter (array)
+* `wpasb_login_attempts_cap` - maximum rows kept in the login attempts table, default 50000
+* `wpasb_security_headers` - the headers sent by Security Headers (array)
 
 == Installation ==
 
@@ -135,6 +169,14 @@ Add `define( 'WPASB_DISABLE_HIDE_LOGIN', true );` to wp-config.php, or rename th
 OPTIMIZE TABLE on InnoDB triggers a full table rebuild and locks the table, which is risky on a live site and reclaims little space. InnoDB manages its own free space. Set the `wpasb_optimize_innodb` filter to true to force it.
 
 == Changelog ==
+
+= 1.11.0 =
+* Added: Security modules, all off by default: Login Attempt Limiter, Block User Enumeration, Disable File Editor, Hide WordPress Version, Registration Guard and Security Headers. See Security modules above.
+* Added: `WPASB_SECURITY_SAFE_MODE` in wp-config.php switches every security module off at once.
+* Changed: The plugin is now called WP Admin Speedboost & Security. The folder, settings and Speedboost menu are unchanged.
+* Improved: Two fewer database queries on every admin page. The update check result and the update source setting are now read from options WordPress already preloads.
+* Improved: The settings screen, admin menu screen and database cleanup code are no longer loaded on the public site.
+* Fixed: The description said no external service is contacted. The update check contacts GitHub.
 
 = 1.10.0 =
 * Added: Comfortable sidebar. On Speedboost > Admin Menu, switch it on for a wider sidebar (200px instead of 160px) with more room between items. Desktop screens only; the folded and mobile menus are unchanged. The block editor and WooCommerce admin follow the new width.

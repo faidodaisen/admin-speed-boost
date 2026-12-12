@@ -37,7 +37,18 @@ class WPASB_Updater {
 	/** Filter/option override, for a fork or private mirror. */
 	const OPTION = 'wpasb_update_source';
 
-	const CACHE_KEY = 'wpasb_update_check';
+	/**
+	 * Lookup cache: an autoloaded option with its own expiry. A transient with
+	 * a timeout is never autoloaded, so reading it cost a query on every admin
+	 * page; the option is read from the autoload cache instead.
+	 */
+	const CACHE_KEY = 'wpasb_update_cache';
+
+	/** Pre-1.11 cache, removed by the upgrade routine and on clear. */
+	const LEGACY_CACHE_KEY = 'wpasb_update_check';
+
+	/** Release notes kept in the autoloaded cache, at most. */
+	const NOTES_MAX = 2000;
 
 	/** How long a successful lookup is reused. */
 	const CACHE_TTL = 21600; // 6 hours.
@@ -86,11 +97,11 @@ class WPASB_Updater {
 			$class   = 'notice-success';
 			$message = null !== $release
 				/* translators: %s: version number */
-				? sprintf( __( 'WP Admin Speedboost %s is available.', 'wp-admin-speedboost' ), $release['version'] )
-				: __( 'A new version of WP Admin Speedboost is available.', 'wp-admin-speedboost' );
+				? sprintf( __( 'WP Admin Speedboost & Security %s is available.', 'wp-admin-speedboost' ), $release['version'] )
+				: __( 'A new version of WP Admin Speedboost & Security is available.', 'wp-admin-speedboost' );
 		} elseif ( 'current' === $status ) {
 			$class   = 'notice-success';
-			$message = __( 'WP Admin Speedboost is up to date.', 'wp-admin-speedboost' );
+			$message = __( 'WP Admin Speedboost & Security is up to date.', 'wp-admin-speedboost' );
 		} elseif ( 'error' === $status ) {
 			$error   = self::last_error();
 			$class   = 'notice-error';
@@ -322,7 +333,7 @@ class WPASB_Updater {
 		}
 
 		if ( ! $force ) {
-			$cached = get_transient( self::CACHE_KEY );
+			$cached = self::cached();
 			if ( is_array( $cached ) ) {
 				// A cached failure is an explicit marker, so it is
 				// distinguishable from "never checked".
@@ -419,9 +430,43 @@ class WPASB_Updater {
 			];
 		}
 
-		set_transient( self::CACHE_KEY, [ 'release' => $best, 'error' => '' ], self::CACHE_TTL );
+		self::store( [ 'release' => $best, 'error' => '' ], self::CACHE_TTL );
 
 		return $best;
+	}
+
+	/**
+	 * The cached lookup if it has not expired, else null.
+	 *
+	 * @return array{release:?array, error:string}|null
+	 */
+	private static function cached() {
+		$cached = get_option( self::CACHE_KEY );
+
+		if ( ! is_array( $cached ) || empty( $cached['expires'] ) || (int) $cached['expires'] <= time() ) {
+			return null;
+		}
+
+		return $cached;
+	}
+
+	/**
+	 * Release notes can be long; only the start is kept (the changelog modal
+	 * links to the full release), so the autoloaded row stays small.
+	 *
+	 * @param array{release:?array, error:string} $entry
+	 */
+	private static function store( array $entry, $ttl ) {
+		if ( ! empty( $entry['release']['notes'] ) && strlen( $entry['release']['notes'] ) > self::NOTES_MAX ) {
+			$notes = substr( $entry['release']['notes'], 0, self::NOTES_MAX );
+			$cut   = strrpos( $notes, "\n" );
+
+			$entry['release']['notes'] = rtrim( false !== $cut ? substr( $notes, 0, $cut ) : $notes );
+		}
+
+		$entry['expires'] = time() + (int) $ttl;
+
+		update_option( self::CACHE_KEY, $entry, true );
 	}
 
 	/**
@@ -456,20 +501,21 @@ class WPASB_Updater {
 	}
 
 	private static function cache_failure( $message ) {
-		set_transient( self::CACHE_KEY, [ 'release' => null, 'error' => $message ], self::ERROR_TTL );
+		self::store( [ 'release' => null, 'error' => (string) $message ], self::ERROR_TTL );
 	}
 
 	/**
 	 * Last error from a lookup, if the cached result was a failure.
 	 */
 	public static function last_error() {
-		$cached = get_transient( self::CACHE_KEY );
+		$cached = self::cached();
 
 		return is_array( $cached ) && isset( $cached['error'] ) ? (string) $cached['error'] : '';
 	}
 
 	public function clear_cache() {
-		delete_transient( self::CACHE_KEY );
+		delete_option( self::CACHE_KEY );
+		delete_transient( self::LEGACY_CACHE_KEY );
 	}
 
 	/**
@@ -590,7 +636,7 @@ class WPASB_Updater {
 		$config = self::config();
 
 		return (object) [
-			'name'          => 'WP Admin Speedboost',
+			'name'          => 'WP Admin Speedboost & Security',
 			'slug'          => self::plugin_slug(),
 			'version'       => $release['version'],
 			'author'        => '<a href="https://fidodesign.dev/">FidoDesign</a>',
@@ -602,7 +648,7 @@ class WPASB_Updater {
 			'download_link' => $release['package'],
 			'trunk'         => $release['package'],
 			'sections'      => [
-				'description' => wpautop( esc_html__( 'Modular WordPress admin performance booster with toggle-able modules and one-click DB cleanup.', 'wp-admin-speedboost' ) ),
+				'description' => wpautop( esc_html__( 'Modular WordPress admin performance and security toolkit with toggle-able modules and a review-first database cleanup.', 'wp-admin-speedboost' ) ),
 				'changelog'   => self::render_notes( $release['notes'], $release['url'] ),
 			],
 		];

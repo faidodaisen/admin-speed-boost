@@ -13,6 +13,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPASB_OPTION', 'wpasb_modules' );
 define( 'WPASB_VERSION', '1.1.0' );
 define( 'WPASB_URL', 'http://example.test/wp-content/plugins/admin-speed-boost/' );
+define( 'WPASB_DIR', dirname( __DIR__ ) . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
 
 $GLOBALS['wpasb_options'] = [
@@ -56,6 +57,16 @@ function add_submenu_page() { return 'toplevel_page_wp-admin-speedboost'; }
 function settings_errors() {}
 function register_setting() {}
 function wp_die( $m ) { throw new RuntimeException( $m ); }
+function selected( $a, $b = true, $echo = true ) {
+	$out = ( (string) $a === (string) $b ) ? ' selected="selected"' : '';
+	if ( $echo ) { echo $out; }
+	return $out;
+}
+function esc_textarea( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES ); }
+function is_multisite() { return false; }
+function get_site_option( $n, $d = false ) { return $d; }
+function apply_filters( $tag, $value ) { return $value; }
+$_SERVER['REMOTE_ADDR'] = '203.0.113.9';
 
 class WPASB_Hide_Login {
 	const OPT_SLUG     = 'wpasb_login_slug';
@@ -151,6 +162,8 @@ foreach ( [
 	'wpasb-login-slug', 'wpasb-login-redirect', 'wpasb-login-preview', 'wpasb-splash-id',
 	'wpasb-splash-preview-img', 'wpasb-splash-choose', 'wpasb-splash-reset', 'wpasb-splash-error',
 	'wpasb-config-code', 'wpasb-php-code',
+	'wpasb-panel-login-limiter', 'wpasb-panel-user-enum-block', 'wpasb-panel-security-headers',
+	'wpasb-sec-allowlist', 'wpasb-sec-proxy', 'wpasb-sec-limiter-remaining', 'wpasb-sec-author-archives', 'wpasb-sec-hsts',
 ] as $id ) {
 	expect( false !== strpos( $html, 'id="' . $id . '"' ), "missing #$id", $failures );
 }
@@ -204,6 +217,18 @@ foreach ( [ 'wpasb-cleanup-scan', 'wpasb-cleanup-review', 'wpasb-cleanup-progres
 expect( 1 === preg_match( '/<input type="checkbox"[^>]*id="wpasb-cleanup-consent"(?![^>]*checked)/', $html ), 'the consent checkbox starts ticked or is missing', $failures );
 expect( 1 === preg_match( '/id="wpasb-cleanup-run"[^>]*\bdisabled\b/', $html ), 'the Clean up button starts enabled', $failures );
 expect( 1 === preg_match( '/id="wpasb-cleanup-bar"[^>]*role="progressbar"[^>]*aria-valuenow="0"/', $html ), 'the progress bar has no progressbar role', $failures );
+
+// Security sub-fields post into the wpasb_security option, with the marker
+// that lets an unticked box save as off.
+foreach ( [ 'present', 'limiter_remaining', 'allowlist', 'proxy_mode', 'author_archives', 'hsts' ] as $key ) {
+	expect( false !== strpos( $html, 'name="wpasb_security[' . $key . ']"' ), "security field $key missing", $failures );
+}
+foreach ( [ 'login-limiter', 'user-enum-block', 'disable-file-editor', 'hide-wp-version', 'registration-guard', 'security-headers' ] as $slug ) {
+	expect( 1 === preg_match( '/data-slug="' . $slug . '"[^>]*data-group-name="Security &amp; access"/', $html ), "$slug is not in the Security group", $failures );
+}
+// New security modules are off here, so their panels start hidden.
+expect( 1 === preg_match( '/id="wpasb-panel-login-limiter"[^>]*\bhidden\b/', $html ), 'login-limiter panel visible while off', $failures );
+expect( false !== strpos( $html, 'Your IP: <code>203.0.113.9</code>' ), 'detected IP hint missing', $failures );
 
 // Hidden panels must start hidden when their module is off.
 expect( preg_match( '/id="wpasb-panel-hide-login"[^>]*>/', $html, $m ) === 1, 'hide-login panel missing', $failures );

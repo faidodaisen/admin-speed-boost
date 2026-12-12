@@ -810,6 +810,68 @@
 	font-size: 12px;
 }
 
+/* Security module sub-fields: native checkbox rows, allowlist, proxy mode. */
+.wpasb-page .wpasb-security-settings > * + * {
+	margin-top: 12px;
+}
+
+/* The hidden form marker comes first; it must not push the first row down. */
+.wpasb-page .wpasb-security-settings > input[type="hidden"] + * {
+	margin-top: 0;
+}
+
+.wpasb-page .wpasb-opt label {
+	display: inline-flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.wpasb-page .wpasb-opt input[type="checkbox"] {
+	flex: none;
+	margin: 2px 0 0;
+}
+
+.wpasb-page .wpasb-opt-help {
+	display: block;
+	margin-top: 4px;
+	padding-left: 24px;
+}
+
+.wpasb-page .wpasb-field .wpasb-field-help {
+	display: block;
+	margin-top: 6px;
+}
+
+.wpasb-page .wpasb-textarea,
+.wpasb-page .wpasb-select {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	min-height: 34px;
+	margin: 0;
+	border: 1px solid var(--wpasb-line-strong);
+	border-radius: var(--wpasb-radius);
+	background-color: var(--wpasb-surface);
+	color: var(--wpasb-ink);
+	font-size: 13px;
+	box-shadow: none;
+}
+
+.wpasb-page .wpasb-textarea {
+	padding: 8px 10px;
+	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+	resize: vertical;
+}
+
+.wpasb-page .wpasb-textarea:focus,
+.wpasb-page .wpasb-select:focus {
+	border-color: var(--wpasb-ink);
+	box-shadow: none;
+	outline: none;
+}
+
 .wpasb-splash-error {
 	font-weight: 600;
 	color: var(--wpasb-ink);

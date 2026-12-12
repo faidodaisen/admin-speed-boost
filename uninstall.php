@@ -23,7 +23,11 @@ function wpasb_uninstall_cleanup() {
 	delete_option( 'wpasb_admin_menu' );
 	delete_option( 'wpasb_admin_menu_snapshot' );
 	delete_option( 'wpasb_sidebar_style' );
+	delete_option( 'wpasb_update_cache' );
+	delete_option( 'wpasb_security' );
+	delete_option( 'wpasb_db_version' );
 	delete_transient( 'wpasb_update_check' );
+	wp_clear_scheduled_hook( 'wpasb_security_prune' );
 
 	$user_transients = $wpdb->get_col(
 		"SELECT option_name FROM {$wpdb->options}
@@ -57,3 +61,7 @@ if ( is_multisite() ) {
 } else {
 	wpasb_uninstall_cleanup();
 }
+
+// Login attempts live in one network-wide table (base prefix), so it is
+// dropped once, not per site.
+$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS `' . esc_sql( $GLOBALS['wpdb']->base_prefix . 'wpasb_login_attempts' ) . '`' ); // phpcs:ignore WordPress.DB

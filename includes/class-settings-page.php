@@ -7,6 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once WPASB_DIR . 'includes/security/class-security.php';
+
 class WPASB_Settings_Page {
 
 	const SLUG = 'wp-admin-speedboost';
@@ -44,7 +46,7 @@ class WPASB_Settings_Page {
 		}
 
 		$this->hook_suffix = add_menu_page(
-			__( 'Admin Speedboost', 'wp-admin-speedboost' ),
+			__( 'Admin Speedboost & Security', 'wp-admin-speedboost' ),
 			__( 'Speedboost', 'wp-admin-speedboost' ),
 			'manage_options',
 			self::SLUG,
@@ -56,7 +58,7 @@ class WPASB_Settings_Page {
 		// First submenu entry renames the auto-created duplicate of the parent.
 		add_submenu_page(
 			self::SLUG,
-			__( 'Admin Speedboost', 'wp-admin-speedboost' ),
+			__( 'Admin Speedboost & Security', 'wp-admin-speedboost' ),
 			__( 'Modules', 'wp-admin-speedboost' ),
 			'manage_options',
 			self::SLUG,
@@ -98,6 +100,19 @@ class WPASB_Settings_Page {
 			]
 		);
 
+		// Sub-fields of the security modules (allowlist, proxy mode, ...).
+		// Same form and Save button as the switches.
+		register_setting(
+			'wpasb_settings',
+			WPASB_Security::OPTION,
+			[
+				'type'              => 'array',
+				'sanitize_callback' => [ $this, 'sanitize_security' ],
+				'default'           => WPASB_Security::defaults(),
+				'show_in_rest'      => false,
+			]
+		);
+
 		register_setting(
 			'wpasb_settings',
 			WPASB_Custom_Login::OPT_SPLASH,
@@ -108,6 +123,35 @@ class WPASB_Settings_Page {
 				'show_in_rest'      => false,
 			]
 		);
+	}
+
+	/**
+	 * Security sub-fields. options.php posts null for a registered option that
+	 * is missing from the form; keep the stored value then, as for a user
+	 * without the capability.
+	 */
+	public function sanitize_security( $input ) {
+		$current = WPASB_Security::clean( get_option( WPASB_Security::OPTION, [] ) );
+
+		if ( ! current_user_can( 'manage_options' ) || ! is_array( $input ) ) {
+			return $current;
+		}
+
+		// Unticked checkboxes post nothing. The marker field says the form
+		// was really submitted, so a missing box means "off".
+		if ( isset( $input['present'] ) ) {
+			foreach ( [ 'limiter_remaining', 'author_archives', 'hsts' ] as $key ) {
+				if ( ! isset( $input[ $key ] ) ) {
+					$input[ $key ] = false;
+				}
+			}
+			unset( $input['present'] );
+		}
+
+		$clean = WPASB_Security::clean( array_merge( $current, $input ) );
+		WPASB_Security::flush_settings();
+
+		return $clean;
 	}
 
 	/**
@@ -250,7 +294,7 @@ class WPASB_Settings_Page {
 			'security'    => [
 				'title'       => __( 'Security & access', 'wp-admin-speedboost' ),
 				'description' => __( 'Control login access and exposed endpoints.', 'wp-admin-speedboost' ),
-				'slugs'       => [ 'rest-lockdown', 'disable-app-passwords', 'disable-xmlrpc', 'hide-login' ],
+				'slugs'       => [ 'login-limiter', 'user-enum-block', 'rest-lockdown', 'disable-app-passwords', 'disable-xmlrpc', 'hide-login', 'disable-file-editor', 'hide-wp-version', 'registration-guard', 'security-headers' ],
 			],
 			'editing'     => [
 				'title'       => __( 'Editing & login', 'wp-admin-speedboost' ),
@@ -491,8 +535,8 @@ class WPASB_Settings_Page {
 
 				<header class="wpasb-header">
 					<div class="wpasb-header-identity">
-						<h1 class="wpasb-header-title"><?php esc_html_e( 'Admin Speedboost', 'wp-admin-speedboost' ); ?></h1>
-						<p class="wpasb-header-subtitle"><?php esc_html_e( 'A faster, quieter WordPress admin.', 'wp-admin-speedboost' ); ?></p>
+						<h1 class="wpasb-header-title"><?php esc_html_e( 'Admin Speedboost & Security', 'wp-admin-speedboost' ); ?></h1>
+						<p class="wpasb-header-subtitle"><?php esc_html_e( 'A faster, quieter, safer WordPress admin.', 'wp-admin-speedboost' ); ?></p>
 					</div>
 					<div class="wpasb-header-summary" id="wpasb-summary">
 						<p class="wpasb-summary-count" id="wpasb-summary-count"
@@ -511,6 +555,18 @@ class WPASB_Settings_Page {
 				</header>
 
 				<?php WPASB_Updater::render_status_panel(); ?>
+
+				<?php if ( WPASB_Security::safe_mode() ) : ?>
+					<div class="notice notice-warning inline"><p>
+						<?php
+						printf(
+							/* translators: %s: constant name */
+							esc_html__( 'Security safe mode is on (%s in wp-config.php): the login limiter and the other new security modules are not running, whatever their switches say.', 'wp-admin-speedboost' ),
+							'<code>WPASB_SECURITY_SAFE_MODE</code>'
+						);
+						?>
+					</p></div>
+				<?php endif; ?>
 
 				<form method="post" action="options.php" class="wpasb-form" id="wpasb-settings-form">
 					<?php settings_fields( 'wpasb_settings' ); ?>
@@ -557,7 +613,7 @@ class WPASB_Settings_Page {
 						foreach ( $ordered as $slug => $entry ) :
 							$module = $entry['module'];
 							$is_on  = ! empty( $enabled[ $slug ] );
-							$wide   = in_array( $slug, [ 'hide-login', 'custom-login' ], true );
+							$wide   = in_array( $slug, [ 'hide-login', 'custom-login', 'login-limiter', 'user-enum-block', 'security-headers' ], true );
 							// Descriptions are trimmed to their lead sentence:
 							// the row is a scannable index, not documentation.
 							list( $lead ) = $this->split_description( $module['description'] );
@@ -610,6 +666,12 @@ class WPASB_Settings_Page {
 									<?php $this->render_login_fields( $is_on ); ?>
 								<?php elseif ( 'custom-login' === $slug ) : ?>
 									<?php $this->render_custom_login_fields( $is_on ); ?>
+								<?php elseif ( 'login-limiter' === $slug ) : ?>
+									<?php $this->render_limiter_fields( $is_on ); ?>
+								<?php elseif ( 'user-enum-block' === $slug ) : ?>
+									<?php $this->render_enum_fields( $is_on ); ?>
+								<?php elseif ( 'security-headers' === $slug ) : ?>
+									<?php $this->render_headers_fields( $is_on ); ?>
 								<?php endif; ?>
 							</div>
 						<?php endforeach; ?>
@@ -671,7 +733,7 @@ class WPASB_Settings_Page {
 						<?php
 						printf(
 							/* translators: %s: link to the plugin author's website */
-							esc_html__( 'WP Admin Speedboost by %s', 'wp-admin-speedboost' ),
+							esc_html__( 'WP Admin Speedboost & Security by %s', 'wp-admin-speedboost' ),
 							'<a href="https://fidodesign.net/" target="_blank" rel="noopener noreferrer">FidoDesign</a>'
 						);
 						?>
@@ -925,6 +987,143 @@ class WPASB_Settings_Page {
 			<?php esc_html_e( 'Enable this module to configure it.', 'wp-admin-speedboost' ); ?>
 		</p>
 		<?php
+	}
+
+	/**
+	 * Hidden marker so sanitize_security() can tell a submitted form (where an
+	 * unticked box means off) from any other write.
+	 */
+	private function security_name( $key ) {
+		return WPASB_Security::OPTION . '[' . $key . ']';
+	}
+
+	private function render_security_hint( $slug, $active ) {
+		?>
+		<p class="wpasb-module-settings-hint" data-hint-for="<?php echo esc_attr( $slug ); ?>" <?php echo $active ? 'hidden' : ''; ?>>
+			<?php esc_html_e( 'Enable this module to configure it.', 'wp-admin-speedboost' ); ?>
+		</p>
+		<?php
+	}
+
+	private function render_option_check( $key, $label, $checked, $help = '' ) {
+		$id = 'wpasb-sec-' . str_replace( '_', '-', $key );
+		?>
+		<p class="wpasb-opt">
+			<label for="<?php echo esc_attr( $id ); ?>">
+				<input type="checkbox" id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $this->security_name( $key ) ); ?>" value="1" <?php checked( $checked ); ?>>
+				<span><?php echo esc_html( $label ); ?></span>
+			</label>
+			<?php if ( '' !== $help ) : ?>
+				<span class="wpasb-field-help wpasb-opt-help"><?php echo esc_html( $help ); ?></span>
+			<?php endif; ?>
+		</p>
+		<?php
+	}
+
+	/**
+	 * Login limiter: remaining-attempts message, IP allowlist, proxy mode.
+	 */
+	private function render_limiter_fields( $active ) {
+		$settings = WPASB_Security::settings();
+		$conflict = WPASB_Security::conflict();
+		$proxy    = $settings['proxy_mode'];
+		$your_ip  = WPASB_Security::client_ip();
+		?>
+		<div class="wpasb-module-settings wpasb-security-settings" id="wpasb-panel-login-limiter" <?php echo $active ? '' : 'hidden'; ?>>
+			<input type="hidden" name="<?php echo esc_attr( $this->security_name( 'present' ) ); ?>" value="1">
+
+			<?php if ( '' !== $conflict ) : ?>
+				<p class="wpasb-field-warning">
+					<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+					<span>
+						<?php
+						/* translators: %s: name of another security plugin */
+						printf( esc_html__( '%s is active and already limits logins, so this module stays off while it is.', 'wp-admin-speedboost' ), esc_html( $conflict ) );
+						?>
+					</span>
+				</p>
+			<?php endif; ?>
+
+			<p class="wpasb-field-help wpasb-security-policy"><?php esc_html_e( '5 failed logins in 15 minutes for one IP and username, or 20 for one IP across all usernames, lock that IP for 15 minutes. The 4th lockout within 24 hours locks for 24 hours.', 'wp-admin-speedboost' ); ?></p>
+
+			<?php $this->render_option_check( 'limiter_remaining', __( 'Tell the visitor how many attempts are left', 'wp-admin-speedboost' ), ! empty( $settings['limiter_remaining'] ) ); ?>
+
+			<div class="wpasb-field-row">
+				<p class="wpasb-field">
+					<label class="wpasb-field-label" for="wpasb-sec-allowlist"><?php esc_html_e( 'Never lock these IPs', 'wp-admin-speedboost' ); ?></label>
+					<textarea class="wpasb-textarea" id="wpasb-sec-allowlist" name="<?php echo esc_attr( $this->security_name( 'allowlist' ) ); ?>" rows="3" spellcheck="false" placeholder="<?php esc_attr_e( 'e.g. 203.0.113.7', 'wp-admin-speedboost' ); ?>"><?php echo esc_textarea( implode( "
+", $settings['allowlist'] ) ); ?></textarea>
+					<span class="wpasb-field-help">
+						<?php
+						/* translators: %d: maximum number of entries */
+						printf( esc_html__( 'One IP or CIDR range per line, up to %d.', 'wp-admin-speedboost' ), (int) WPASB_Security::ALLOWLIST_MAX );
+						if ( '' !== $your_ip ) {
+							echo ' ';
+							/* translators: %s: the visitor's IP address */
+							printf( esc_html__( 'Your IP: %s', 'wp-admin-speedboost' ), '<code>' . esc_html( $your_ip ) . '</code>' );
+						}
+						?>
+					</span>
+				</p>
+
+				<p class="wpasb-field">
+					<label class="wpasb-field-label" for="wpasb-sec-proxy"><?php esc_html_e( 'Visitor IP comes from', 'wp-admin-speedboost' ); ?></label>
+					<select class="wpasb-select" id="wpasb-sec-proxy" name="<?php echo esc_attr( $this->security_name( 'proxy_mode' ) ); ?>">
+						<option value="remote" <?php selected( 'remote', $proxy ); ?>><?php esc_html_e( 'The connection (REMOTE_ADDR)', 'wp-admin-speedboost' ); ?></option>
+						<option value="cloudflare" <?php selected( 'cloudflare', $proxy ); ?>><?php esc_html_e( 'Cloudflare (CF-Connecting-IP)', 'wp-admin-speedboost' ); ?></option>
+					</select>
+					<span class="wpasb-field-help"><?php esc_html_e( 'Choose Cloudflare only if the site is proxied through it. The header is trusted only from Cloudflare addresses.', 'wp-admin-speedboost' ); ?></span>
+				</p>
+			</div>
+
+			<p class="wpasb-field-help">
+				<?php
+				printf(
+					/* translators: %s: wp-config.php constant */
+					esc_html__( 'Locked out? Add %s to wp-config.php to switch every security module off.', 'wp-admin-speedboost' ),
+					'<code>' . esc_html( "define( 'WPASB_SECURITY_SAFE_MODE', true );" ) . '</code>'
+				);
+				?>
+			</p>
+		</div>
+		<?php
+		$this->render_security_hint( 'login-limiter', $active );
+	}
+
+	private function render_enum_fields( $active ) {
+		$settings = WPASB_Security::settings();
+		?>
+		<div class="wpasb-module-settings wpasb-security-settings" id="wpasb-panel-user-enum-block" <?php echo $active ? '' : 'hidden'; ?>>
+			<input type="hidden" name="<?php echo esc_attr( $this->security_name( 'present' ) ); ?>" value="1">
+			<?php
+			$this->render_option_check(
+				'author_archives',
+				__( 'Also return a 404 for author archives to logged-out visitors', 'wp-admin-speedboost' ),
+				! empty( $settings['author_archives'] ),
+				__( 'Author archive URLs contain the author slug, which is often the login name. Leave this off if your theme links to author pages.', 'wp-admin-speedboost' )
+			);
+			?>
+		</div>
+		<?php
+		$this->render_security_hint( 'user-enum-block', $active );
+	}
+
+	private function render_headers_fields( $active ) {
+		$settings = WPASB_Security::settings();
+		?>
+		<div class="wpasb-module-settings wpasb-security-settings" id="wpasb-panel-security-headers" <?php echo $active ? '' : 'hidden'; ?>>
+			<input type="hidden" name="<?php echo esc_attr( $this->security_name( 'present' ) ); ?>" value="1">
+			<?php
+			$this->render_option_check(
+				'hsts',
+				__( 'Send Strict-Transport-Security (HSTS) over HTTPS', 'wp-admin-speedboost' ),
+				! empty( $settings['hsts'] ),
+				__( 'Browsers will then refuse plain HTTP for this domain for a year. Turn on only when the whole site works on HTTPS.', 'wp-admin-speedboost' )
+			);
+			?>
+		</div>
+		<?php
+		$this->render_security_hint( 'security-headers', $active );
 	}
 
 	private function render_opcache_card() {

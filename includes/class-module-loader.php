@@ -115,11 +115,25 @@ class WPASB_Module_Loader {
 		return $settings;
 	}
 
+	/**
+	 * WPASB_SECURITY_SAFE_MODE in wp-config.php switches off every module
+	 * flagged 'security' (the login limiter and its siblings) without touching
+	 * the database, for when a setting locks someone out.
+	 */
+	public static function security_safe_mode() {
+		return defined( 'WPASB_SECURITY_SAFE_MODE' ) && WPASB_SECURITY_SAFE_MODE;
+	}
+
 	public function load() {
 		$enabled = $this->get_settings();
+		$safe    = self::security_safe_mode();
 
 		foreach ( $this->modules as $slug => $module ) {
 			if ( empty( $enabled[ $slug ] ) ) {
+				continue;
+			}
+
+			if ( $safe && ! empty( $module['security'] ) ) {
 				continue;
 			}
 
