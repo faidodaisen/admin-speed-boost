@@ -1,6 +1,6 @@
 <?php
 /**
- * Hide WP Version (S4).
+ * Hide WP Version.
  *
  * Removes the generator tag (page head and feeds) and replaces the WordPress
  * version in core asset URLs (?ver=7.1.3) with a short hash of the version
@@ -9,7 +9,7 @@
  * version is gone. Set once per request when the script registries are built,
  * not per asset.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

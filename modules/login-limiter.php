@@ -6,7 +6,7 @@
  * module is on. A module file can be included more than once (each
  * Module_Loader instance re-includes it), so it declares nothing itself.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'login-limiter',
 	'name'        => 'Login Attempt Limiter',
-	'description' => 'Lock out an IP and username after 5 failed logins in 15 minutes, for 15 minutes; the 4th lockout in a day lasts 24 hours. Covers wp-login.php, the hidden login URL, WooCommerce, XML-RPC and application passwords. Locked attempts are refused before the password is checked.',
+	'description' => 'Lock out an IP address and username after 5 failed logins in 15 minutes, for 15 minutes; the 4th lockout in a day lasts 24 hours. Covers wp-login.php, the hidden login URL, WooCommerce, XML-RPC and application passwords. Locked attempts are refused before the password is checked.',
 	'default'     => false,
 	'security'    => true,
 	'init'        => function () {

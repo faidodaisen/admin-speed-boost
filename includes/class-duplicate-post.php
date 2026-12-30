@@ -10,7 +10,7 @@
  * included more than once (each Module_Loader instance re-includes it) and
  * redeclaring a function would be fatal.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -85,8 +85,8 @@ class WPASB_Duplicate_Post {
 	];
 
 	/**
-	 * Post types a user may duplicate into. Non-public types (revisions,
-	 * attachments, ACF field groups and friends) are deliberately excluded.
+	 * Post types a user may duplicate. Non-public types such as revisions and
+	 * attachments are left out.
 	 *
 	 * @return string[]
 	 */
@@ -124,15 +124,10 @@ class WPASB_Duplicate_Post {
 			return false;
 		}
 
-		// Needs to be able to read this one and create a new one of the same type.
-		if ( ! current_user_can( 'read_post', $post->ID ) || ! current_user_can( $type->cap->create_posts ) ) {
-			return false;
-		}
-
-		// read_post ignores post passwords, and the copy is owned (so editable)
-		// by whoever made it. Without this, a contributor could duplicate a
-		// password-protected post and read its content in the editor.
-		if ( '' !== (string) $post->post_password && ! current_user_can( 'edit_post', $post->ID ) ) {
+		// The copy belongs to whoever makes it, and carries every custom field.
+		// Someone who may only read the source could open the copy and see data
+		// the source never showed them, so editing rights on it are required.
+		if ( ! current_user_can( 'edit_post', $post->ID ) || ! current_user_can( $type->cap->create_posts ) ) {
 			return false;
 		}
 
@@ -164,8 +159,8 @@ class WPASB_Duplicate_Post {
 			'<a href="%s" aria-label="%s">%s</a>',
 			esc_url( self::link( $post->ID ) ),
 			/* translators: %s: post title */
-			esc_attr( sprintf( __( 'Duplicate &#8220;%s&#8221;', 'wp-admin-speedboost' ), get_the_title( $post ) ) ),
-			esc_html__( 'Duplicate', 'wp-admin-speedboost' )
+			esc_attr( sprintf( __( 'Duplicate "%s"', 'fd-admin-speedboost' ), get_the_title( $post ) ) ),
+			esc_html__( 'Duplicate', 'fd-admin-speedboost' )
 		);
 
 		return $actions;
@@ -182,7 +177,7 @@ class WPASB_Duplicate_Post {
 		printf(
 			'<div class="misc-pub-section wpasb-duplicate-section"><a class="button" href="%s">%s</a></div>',
 			esc_url( self::link( $post->ID ) ),
-			esc_html__( 'Copy to a new draft', 'wp-admin-speedboost' )
+			esc_html__( 'Copy to a new draft', 'fd-admin-speedboost' )
 		);
 	}
 
@@ -195,7 +190,7 @@ class WPASB_Duplicate_Post {
 
 		if ( ! $post_id ) {
 			wp_die(
-				esc_html__( 'No post to duplicate.', 'wp-admin-speedboost' ),
+				esc_html__( 'No post to duplicate.', 'fd-admin-speedboost' ),
 				'',
 				[ 'response' => 400 ]
 			);
@@ -207,7 +202,7 @@ class WPASB_Duplicate_Post {
 
 		if ( ! $post instanceof WP_Post || ! self::can_duplicate( $post ) ) {
 			wp_die(
-				esc_html__( 'You are not allowed to duplicate this item.', 'wp-admin-speedboost' ),
+				esc_html__( 'You are not allowed to duplicate this item.', 'fd-admin-speedboost' ),
 				'',
 				[ 'response' => 403 ]
 			);
@@ -266,9 +261,8 @@ class WPASB_Duplicate_Post {
 			'to_ping'        => $post->to_ping,
 		];
 
-		// post_name is left empty on purpose. Reusing the source slug would make
-		// WordPress append -2 anyway, and copying it risks colliding with the
-		// original's canonical redirects.
+		// post_name stays empty: WordPress would append -2 to a copied slug
+		// anyway, and the copy could take over old redirects of the original.
 		$new_id = wp_insert_post( wp_slash( $data ), true );
 
 		if ( is_wp_error( $new_id ) ) {
@@ -288,7 +282,7 @@ class WPASB_Duplicate_Post {
 	 * @return string
 	 */
 	private static function copy_title( $post ) {
-		$suffix = apply_filters( 'wpasb_duplicate_title_suffix', __( '(Copy)', 'wp-admin-speedboost' ), $post );
+		$suffix = apply_filters( 'wpasb_duplicate_title_suffix', __( '(Copy)', 'fd-admin-speedboost' ), $post );
 		$title  = trim( $post->post_title );
 
 		if ( '' === $title ) {
@@ -354,13 +348,13 @@ class WPASB_Duplicate_Post {
 
 		printf(
 			'<div class="notice notice-success is-dismissible"><p>%s</p></div>',
-			esc_html__( 'Duplicate created as a draft.', 'wp-admin-speedboost' )
+			esc_html__( 'Duplicate created as a draft.', 'fd-admin-speedboost' )
 		);
 	}
 }
 
 /**
- * Boots duplication unless a dedicated duplicate plugin already owns it.
+ * Starts the module unless another plugin already duplicates posts.
  */
 function wpasb_duplicate_post_init() {
 	if ( ! is_admin() ) {
@@ -377,29 +371,17 @@ function wpasb_duplicate_post_init() {
 }
 
 /**
- * @return string Conflicting plugin name, empty when none.
+ * @return string Plugin file of another duplicate plugin, empty when none.
  */
 function wpasb_duplicate_post_conflict() {
-	$known = [
-		'duplicate-post/duplicate-post.php'         => 'Yoast Duplicate Post',
-		'duplicate-page/duplicatepage.php'          => 'Duplicate Page',
-		'post-duplicator/m4c-postduplicator.php'    => 'Post Duplicator',
-		'duplicate-page-and-post/dpap.php'          => 'Duplicate Page and Post',
-	];
-
-	$active = (array) get_option( 'active_plugins', [] );
-
-	if ( is_multisite() ) {
-		$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) );
-	}
-
-	foreach ( $known as $basename => $label ) {
-		if ( in_array( $basename, $active, true ) ) {
-			return $label;
-		}
-	}
-
-	return '';
+	return WPASB_Plugin::first_active(
+		[
+			'duplicate-post/duplicate-post.php',
+			'duplicate-page/duplicatepage.php',
+			'post-duplicator/m4c-postduplicator.php',
+			'duplicate-page-and-post/dpap.php',
+		]
+	);
 }
 
 function wpasb_duplicate_post_conflict_notice() {
@@ -410,9 +392,9 @@ function wpasb_duplicate_post_conflict_notice() {
 	printf(
 		'<div class="notice notice-warning"><p>%s</p></div>',
 		sprintf(
-			/* translators: %s: conflicting plugin name */
-			esc_html__( 'Admin Speedboost: the Duplicate Page & Post module is off because %s is active. Deactivate that plugin to use the built-in module.', 'wp-admin-speedboost' ),
-			'<strong>' . esc_html( wpasb_duplicate_post_conflict() ) . '</strong>'
+			/* translators: %s: name of the other plugin */
+			esc_html__( 'FD Admin Speedboost: the Duplicate Page & Post module is off because %s is active. Deactivate that plugin to use the built-in module.', 'fd-admin-speedboost' ),
+			'<strong>' . esc_html( WPASB_Plugin::plugin_name( wpasb_duplicate_post_conflict() ) ) . '</strong>'
 		)
 	);
 }

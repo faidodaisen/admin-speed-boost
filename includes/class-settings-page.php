@@ -24,8 +24,8 @@ class WPASB_Settings_Page {
 	}
 
 	/**
-	 * Modules screen URL. The plugin lived under Settings until 1.8.0; every
-	 * link and redirect goes through here so the location is set in one place.
+	 * Modules screen URL. Every link and redirect goes through here so the
+	 * location is set in one place.
 	 */
 	public static function url( $args = [] ) {
 		$url = admin_url( 'admin.php?page=' . self::SLUG );
@@ -46,8 +46,8 @@ class WPASB_Settings_Page {
 		}
 
 		$this->hook_suffix = add_menu_page(
-			__( 'Admin Speedboost & Security', 'wp-admin-speedboost' ),
-			__( 'Speedboost', 'wp-admin-speedboost' ),
+			__( 'FD Admin Speedboost', 'fd-admin-speedboost' ),
+			__( 'Speedboost', 'fd-admin-speedboost' ),
 			'manage_options',
 			self::SLUG,
 			[ $this, 'render' ],
@@ -58,8 +58,8 @@ class WPASB_Settings_Page {
 		// First submenu entry renames the auto-created duplicate of the parent.
 		add_submenu_page(
 			self::SLUG,
-			__( 'Admin Speedboost & Security', 'wp-admin-speedboost' ),
-			__( 'Modules', 'wp-admin-speedboost' ),
+			__( 'FD Admin Speedboost', 'fd-admin-speedboost' ),
+			__( 'Modules', 'fd-admin-speedboost' ),
 			'manage_options',
 			self::SLUG,
 			[ $this, 'render' ]
@@ -84,7 +84,7 @@ class WPASB_Settings_Page {
 			[
 				'type'              => 'string',
 				'sanitize_callback' => [ $this, 'sanitize_login_slug' ],
-				'default'           => WPASB_Hide_Login::default_slug(),
+				'default'           => '',
 				'show_in_rest'      => false,
 			]
 		);
@@ -181,45 +181,64 @@ class WPASB_Settings_Page {
 	}
 
 	/**
-	 * A bad login slug locks everyone out, so reject collisions and keep the old value.
+	 * A bad login slug locks everyone out, so reject collisions and keep the old
+	 * value. The module switches are saved before this field.
 	 */
 	public function sanitize_login_slug( $input ) {
-		$current = get_option( WPASB_Hide_Login::OPT_SLUG, WPASB_Hide_Login::default_slug() );
+		$stored = (string) get_option( WPASB_Hide_Login::OPT_SLUG, '' );
 
 		if ( ! current_user_can( 'manage_options' ) ) {
-			return $current;
+			return $stored;
 		}
 
 		$slug = sanitize_title_with_dashes( (string) $input );
 
+		if ( $slug === $stored && '' !== $slug ) {
+			return $stored;
+		}
+
+		if ( '' !== $slug ) {
+			$problem = WPASB_Hide_Login::slug_problem( $slug );
+
+			if ( '' !== $problem ) {
+				$this->add_error_once(
+					WPASB_Hide_Login::OPT_SLUG,
+					'wpasb_login_slug_invalid',
+					'reserved' === $problem
+						? __( 'That login path is reserved by WordPress, so it was not used.', 'fd-admin-speedboost' )
+						: __( 'That login path is already used by a page, post, file or folder on this site, so it was not used.', 'fd-admin-speedboost' )
+				);
+				$slug = '';
+			}
+		}
+
 		if ( '' === $slug ) {
-			$slug = WPASB_Hide_Login::default_slug();
+			// Never fall back to a guessable address; the notice below names it.
+			$slug = '' !== $stored ? $stored : WPASB_Hide_Login::suggested_slug();
 		}
 
-		if ( false !== strpos( $slug, 'wp-login' ) || in_array( $slug, WPASB_Hide_Login::forbidden_slugs(), true ) ) {
-			add_settings_error(
-				WPASB_Hide_Login::OPT_SLUG,
-				'wpasb_login_slug_invalid',
-				__( 'That login slug is reserved by WordPress. The previous value was kept.', 'wp-admin-speedboost' )
-			);
+		$modules = $this->loader->get_settings();
 
-			return $current;
-		}
-
-		if ( $slug !== $current && ! $this->has_settings_error( 'wpasb_login_slug_updated' ) ) {
-			add_settings_error(
+		if ( $slug !== $stored && ! empty( $modules['hide-login'] ) ) {
+			$this->add_error_once(
 				WPASB_Hide_Login::OPT_SLUG,
 				'wpasb_login_slug_updated',
 				sprintf(
 					/* translators: %s: the new login URL */
-					__( 'Your login page is now at %s. Bookmark it.', 'wp-admin-speedboost' ),
-					esc_url( home_url( '/' ) . $slug )
+					__( 'Your login page is now at %s. Bookmark it.', 'fd-admin-speedboost' ),
+					esc_url( WPASB_Hide_Login::url_prefix() . $slug )
 				),
 				'success'
 			);
 		}
 
 		return $slug;
+	}
+
+	private function add_error_once( $setting, $code, $message, $type = 'error' ) {
+		if ( ! $this->has_settings_error( $code ) ) {
+			add_settings_error( $setting, $code, $message, $type );
+		}
 	}
 
 	/**
@@ -252,7 +271,23 @@ class WPASB_Settings_Page {
 
 		$slug = sanitize_title_with_dashes( (string) $input );
 
-		return '' !== $slug ? $slug : WPASB_Hide_Login::default_redirect();
+		if ( '' === $slug ) {
+			return WPASB_Hide_Login::default_redirect();
+		}
+
+		// The login slug is saved just before this field. Sending visitors who
+		// hit wp-admin to the login page would hand out its address.
+		if ( get_option( WPASB_Hide_Login::OPT_SLUG ) === $slug ) {
+			$this->add_error_once(
+				WPASB_Hide_Login::OPT_REDIRECT,
+				'wpasb_login_redirect_same',
+				__( 'The redirect path cannot be the login path, because it would reveal it. It was set to 404 instead.', 'fd-admin-speedboost' )
+			);
+
+			return WPASB_Hide_Login::default_redirect();
+		}
+
+		return $slug;
 	}
 
 	/**
@@ -276,41 +311,39 @@ class WPASB_Settings_Page {
 	}
 
 	/**
-	 * Module groups. Not every module is a speed tweak — several are security,
-	 * workflow or noise-reduction features — so the page groups them by what
-	 * they actually do instead of presenting one undifferentiated wall.
+	 * Module groups, in the order the page lists them.
 	 *
-	 * @return array<string, array{title:string, description:string, slugs:string[]}>
+	 * @return array<string, array{title:string, description:string,
+	 * slugs:string[]}>
 	 */
 	private function module_groups() {
 		return [
 			'performance' => [
-				'title'       => __( 'Performance', 'wp-admin-speedboost' ),
-				'description' => __( 'Reduce background requests and unnecessary assets.', 'wp-admin-speedboost' ),
+				'title'       => __( 'Performance', 'fd-admin-speedboost' ),
+				'description' => __( 'Fewer background requests and scripts.', 'fd-admin-speedboost' ),
 				'slugs'       => [ 'heartbeat', 'emoji-oembed', 'jquery-migrate', 'lazy-gravatars' ],
 			],
 			'noise'       => [
-				'title'       => __( 'Less admin noise', 'wp-admin-speedboost' ),
-				'description' => __( 'Keep dashboards, notices and admin tools focused.', 'wp-admin-speedboost' ),
+				'title'       => __( 'Less admin noise', 'fd-admin-speedboost' ),
+				'description' => __( 'Hide the parts of wp-admin you never use.', 'fd-admin-speedboost' ),
 				'slugs'       => [ 'dashboard-widgets', 'site-health-prune', 'admin-bar-prune', 'vendor-notices-hide', 'imagick-nag-silence', 'admin-menu-editor' ],
 			],
 			'security'    => [
-				'title'       => __( 'Security & access', 'wp-admin-speedboost' ),
-				'description' => __( 'Control login access and exposed endpoints.', 'wp-admin-speedboost' ),
+				'title'       => __( 'Security & access', 'fd-admin-speedboost' ),
+				'description' => __( 'Protect the login and show less to strangers.', 'fd-admin-speedboost' ),
 				'slugs'       => [ 'login-limiter', 'user-enum-block', 'rest-lockdown', 'disable-app-passwords', 'disable-xmlrpc', 'hide-login', 'disable-file-editor', 'hide-wp-version', 'registration-guard', 'security-headers' ],
 			],
 			'editing'     => [
-				'title'       => __( 'Editing & login', 'wp-admin-speedboost' ),
-				'description' => __( 'Choose how editing and the login screen work.', 'wp-admin-speedboost' ),
+				'title'       => __( 'Editing & login', 'fd-admin-speedboost' ),
+				'description' => __( 'Choose how editing and the login screen work.', 'fd-admin-speedboost' ),
 				'slugs'       => [ 'disable-comments', 'classic-editor', 'duplicate-post', 'custom-login' ],
 			],
 		];
 	}
 
 	/**
-	 * Splits an existing module description into a lead sentence and the rest.
-	 * The lead is always visible; the remainder moves into a Details disclosure
-	 * so cards stop varying wildly in height. No copy is rewritten or dropped.
+	 * Splits a module description into its first sentence, which is always
+	 * visible, and the rest, which goes under Details.
 	 *
 	 * @return array{0:string, 1:string}
 	 */
@@ -329,8 +362,6 @@ class WPASB_Settings_Page {
 			return;
 		}
 
-		// No remote font. Loading Google Fonts from admin violates the plugin
-		// directory guideline on external services and leaks admin IPs.
 		wp_enqueue_style(
 			'wpasb-admin',
 			WPASB_URL . 'assets/admin.css',
@@ -351,8 +382,8 @@ class WPASB_Settings_Page {
 			'wpasb-admin',
 			'wpasbLogin',
 			[
-				'frameTitle'  => __( 'Select login splash image', 'wp-admin-speedboost' ),
-				'frameButton' => __( 'Use this image', 'wp-admin-speedboost' ),
+				'frameTitle'  => __( 'Select login splash image', 'fd-admin-speedboost' ),
+				'frameButton' => __( 'Use this image', 'fd-admin-speedboost' ),
 				'defaultUrl'  => esc_url_raw( WPASB_Custom_Login::default_splash_url() ),
 			]
 		);
@@ -365,101 +396,101 @@ class WPASB_Settings_Page {
 				'nonce'   => wp_create_nonce( 'wpasb_cleanup' ),
 				'homeUrl' => trailingslashit( home_url() ) . ( get_option( 'permalink_structure' ) ? '' : '?' ),
 				'i18n'    => [
-					'saved'          => __( 'Saved configuration', 'wp-admin-speedboost' ),
-					'unsaved'        => __( 'Unsaved changes', 'wp-admin-speedboost' ),
+					'saved'          => __( 'Saved configuration', 'fd-admin-speedboost' ),
+					'unsaved'        => __( 'Unsaved changes', 'fd-admin-speedboost' ),
 					/* translators: %1$d: selected count, %2$d: total modules */
-					'selectedCount'  => __( '%1$d of %2$d selected', 'wp-admin-speedboost' ),
+					'selectedCount'  => __( '%1$d of %2$d selected', 'fd-admin-speedboost' ),
 					/* translators: %1$d: enabled count, %2$d: total modules */
-					'enabledCount'   => __( '%1$d of %2$d modules enabled', 'wp-admin-speedboost' ),
-					'willEnable'     => __( 'Will enable when saved', 'wp-admin-speedboost' ),
-					'willDisable'    => __( 'Will disable when saved', 'wp-admin-speedboost' ),
-					'enabled'        => __( 'Enabled', 'wp-admin-speedboost' ),
-					'disabled'       => __( 'Disabled', 'wp-admin-speedboost' ),
-					'settingsMoved'  => __( 'Settings changed', 'wp-admin-speedboost' ),
+					'enabledCount'   => __( '%1$d of %2$d modules enabled', 'fd-admin-speedboost' ),
+					'willEnable'     => __( 'Will enable when saved', 'fd-admin-speedboost' ),
+					'willDisable'    => __( 'Will disable when saved', 'fd-admin-speedboost' ),
+					'enabled'        => __( 'Enabled', 'fd-admin-speedboost' ),
+					'disabled'       => __( 'Disabled', 'fd-admin-speedboost' ),
+					'settingsMoved'  => __( 'Settings changed', 'fd-admin-speedboost' ),
 					/* translators: %1$d: matching modules, %2$d: total modules */
-					'searchStatus'   => __( 'Showing %1$d of %2$d modules.', 'wp-admin-speedboost' ),
-					'saving'         => __( 'Saving…', 'wp-admin-speedboost' ),
-					'cleaning'       => __( 'Cleaning database…', 'wp-admin-speedboost' ),
-					'cleanStarted'   => __( 'Database cleanup started.', 'wp-admin-speedboost' ),
-					'cleanSlow'      => __( 'Still working. Larger databases can take longer.', 'wp-admin-speedboost' ),
-					'cleanDone'      => __( 'Cleanup complete', 'wp-admin-speedboost' ),
-					'cleanDoneMsg'   => __( 'The database was cleaned. Here is what changed.', 'wp-admin-speedboost' ),
-					'cleanFailed'    => __( 'Cleanup could not finish', 'wp-admin-speedboost' ),
-					'cleanUnknown'   => __( 'Cleanup status unknown', 'wp-admin-speedboost' ),
-					'cleanLost'      => __( 'The connection ended before a result arrived. The cleanup may still be running. Reload the page in a minute before trying again.', 'wp-admin-speedboost' ),
-					'cleanGeneric'   => __( 'The cleanup could not be completed. Nothing further was deleted.', 'wp-admin-speedboost' ),
-					'cleanPartial'   => __( 'The cleanup stopped part-way. Steps that already finished are not rolled back.', 'wp-admin-speedboost' ),
-					'scanning'       => __( 'Scanning your database…', 'wp-admin-speedboost' ),
-					'scanSlow'       => __( 'Still scanning. Larger databases can take longer.', 'wp-admin-speedboost' ),
-					'scanFailed'     => __( 'The scan could not finish', 'wp-admin-speedboost' ),
-					'scanGeneric'    => __( 'The scan could not be completed. Nothing was deleted.', 'wp-admin-speedboost' ),
+					'searchStatus'   => __( 'Showing %1$d of %2$d modules.', 'fd-admin-speedboost' ),
+					'saving'         => __( 'Saving...', 'fd-admin-speedboost' ),
+					'cleaning'       => __( 'Cleaning database...', 'fd-admin-speedboost' ),
+					'cleanStarted'   => __( 'Database cleanup started.', 'fd-admin-speedboost' ),
+					'cleanSlow'      => __( 'Still working. Larger databases can take longer.', 'fd-admin-speedboost' ),
+					'cleanDone'      => __( 'Cleanup complete', 'fd-admin-speedboost' ),
+					'cleanDoneMsg'   => __( 'The database was cleaned. Here is what changed.', 'fd-admin-speedboost' ),
+					'cleanFailed'    => __( 'Cleanup could not finish', 'fd-admin-speedboost' ),
+					'cleanUnknown'   => __( 'Cleanup status unknown', 'fd-admin-speedboost' ),
+					'cleanLost'      => __( 'The connection ended before a result arrived. The cleanup may still be running. Reload the page in a minute before trying again.', 'fd-admin-speedboost' ),
+					'cleanGeneric'   => __( 'The cleanup could not be completed. Nothing further was deleted.', 'fd-admin-speedboost' ),
+					'cleanPartial'   => __( 'The cleanup stopped part-way. Steps that already finished are not rolled back.', 'fd-admin-speedboost' ),
+					'scanning'       => __( 'Scanning your database...', 'fd-admin-speedboost' ),
+					'scanSlow'       => __( 'Still scanning. Larger databases can take longer.', 'fd-admin-speedboost' ),
+					'scanFailed'     => __( 'The scan could not finish', 'fd-admin-speedboost' ),
+					'scanGeneric'    => __( 'The scan could not be completed. Nothing was deleted.', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records found */
-					'scanDone'       => __( 'Scan complete. %s found.', 'wp-admin-speedboost' ),
-					'nothingFound'   => __( 'Nothing to clean. Your database is already tidy.', 'wp-admin-speedboost' ),
+					'scanDone'       => __( 'Scan complete. %s found.', 'fd-admin-speedboost' ),
+					'nothingFound'   => __( 'Nothing to clean.', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records */
-					'recordsOne'     => __( '%s record', 'wp-admin-speedboost' ),
+					'recordsOne'     => __( '%s record', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records */
-					'recordsMany'    => __( '%s records', 'wp-admin-speedboost' ),
+					'recordsMany'    => __( '%s records', 'fd-admin-speedboost' ),
 					/* translators: %s: number of tables */
-					'tablesOne'      => __( '%s table', 'wp-admin-speedboost' ),
+					'tablesOne'      => __( '%s table', 'fd-admin-speedboost' ),
 					/* translators: %s: number of tables */
-					'tablesMany'     => __( '%s tables', 'wp-admin-speedboost' ),
+					'tablesMany'     => __( '%s tables', 'fd-admin-speedboost' ),
 					/* translators: %s: a count of tables, e.g. "3 tables" */
-					'tablesToDo'     => __( '%s to optimise', 'wp-admin-speedboost' ),
+					'tablesToDo'     => __( '%s to optimise', 'fd-admin-speedboost' ),
 					/* translators: %s: a size such as 3.2 MB */
-					'aboutSize'      => __( 'about %s', 'wp-admin-speedboost' ),
-					'nothingToClean' => __( 'Nothing to clean', 'wp-admin-speedboost' ),
-					'viewRecords'    => __( 'View records', 'wp-admin-speedboost' ),
-					'hideRecords'    => __( 'Hide records', 'wp-admin-speedboost' ),
+					'aboutSize'      => __( 'about %s', 'fd-admin-speedboost' ),
+					'nothingToClean' => __( 'Nothing to clean', 'fd-admin-speedboost' ),
+					'viewRecords'    => __( 'View records', 'fd-admin-speedboost' ),
+					'hideRecords'    => __( 'Hide records', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records not yet shown */
-					'showMoreLeft'   => __( 'Show more (%s left)', 'wp-admin-speedboost' ),
-					'cancel'         => __( 'Cancel', 'wp-admin-speedboost' ),
-					'close'          => __( 'Close', 'wp-admin-speedboost' ),
-					'cleanSomeLeft'  => __( 'Some records could not be removed and are still there. Scan again to see which.', 'wp-admin-speedboost' ),
-					'loadingMore'    => __( 'Loading…', 'wp-admin-speedboost' ),
-					'listFailed'     => __( 'The records could not be loaded.', 'wp-admin-speedboost' ),
+					'showMoreLeft'   => __( 'Show more (%s left)', 'fd-admin-speedboost' ),
+					'cancel'         => __( 'Cancel', 'fd-admin-speedboost' ),
+					'close'          => __( 'Close', 'fd-admin-speedboost' ),
+					'cleanSomeLeft'  => __( 'Some records could not be removed and are still there. Scan again to see which.', 'fd-admin-speedboost' ),
+					'loadingMore'    => __( 'Loading...', 'fd-admin-speedboost' ),
+					'listFailed'     => __( 'The records could not be loaded.', 'fd-admin-speedboost' ),
 					/* translators: %s: category name, e.g. Post revisions */
-					'includeCat'     => __( 'Include %s', 'wp-admin-speedboost' ),
+					'includeCat'     => __( 'Include %s', 'fd-admin-speedboost' ),
 					/* translators: %s: number of items */
-					'runOne'         => __( 'Clean up %s item', 'wp-admin-speedboost' ),
+					'runOne'         => __( 'Clean up %s item', 'fd-admin-speedboost' ),
 					/* translators: %s: number of items */
-					'runMany'        => __( 'Clean up %s items', 'wp-admin-speedboost' ),
-					'runNone'        => __( 'Clean up', 'wp-admin-speedboost' ),
-					'gatePick'       => __( 'Select at least one category to continue.', 'wp-admin-speedboost' ),
-					'gateConsent'    => __( 'Tick the confirmation to continue.', 'wp-admin-speedboost' ),
-					'stepRevisions'  => __( 'Deleting post revisions', 'wp-admin-speedboost' ),
-					'stepTransients' => __( 'Removing expired transients', 'wp-admin-speedboost' ),
-					'stepOrphanPostmeta'    => __( 'Removing orphaned post meta', 'wp-admin-speedboost' ),
-					'stepOrphanCommentmeta' => __( 'Removing orphaned comment meta', 'wp-admin-speedboost' ),
-					'stepTables'     => __( 'Optimising database tables', 'wp-admin-speedboost' ),
-					'stepFinish'     => __( 'Refreshing caches', 'wp-admin-speedboost' ),
+					'runMany'        => __( 'Clean up %s items', 'fd-admin-speedboost' ),
+					'runNone'        => __( 'Clean up', 'fd-admin-speedboost' ),
+					'gatePick'       => __( 'Select at least one category.', 'fd-admin-speedboost' ),
+					'gateConsent'    => __( 'Tick the confirmation first.', 'fd-admin-speedboost' ),
+					'stepRevisions'  => __( 'Deleting post revisions', 'fd-admin-speedboost' ),
+					'stepTransients' => __( 'Removing expired transients', 'fd-admin-speedboost' ),
+					'stepOrphanPostmeta'    => __( 'Removing orphaned post meta', 'fd-admin-speedboost' ),
+					'stepOrphanCommentmeta' => __( 'Removing orphaned comment meta', 'fd-admin-speedboost' ),
+					'stepTables'     => __( 'Optimising database tables', 'fd-admin-speedboost' ),
+					'stepFinish'     => __( 'Refreshing caches', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records waiting */
-					'detailQueued'   => __( '%s waiting', 'wp-admin-speedboost' ),
+					'detailQueued'   => __( '%s waiting', 'fd-admin-speedboost' ),
 					/* translators: 1: records done so far, 2: total records */
-					'detailProgress' => __( '%1$s of %2$s', 'wp-admin-speedboost' ),
+					'detailProgress' => __( '%1$s of %2$s', 'fd-admin-speedboost' ),
 					/* translators: %s: number of records deleted */
-					'detailDeleted'  => __( '%s deleted', 'wp-admin-speedboost' ),
+					'detailDeleted'  => __( '%s deleted', 'fd-admin-speedboost' ),
 					/* translators: %s: number of tables optimised */
-					'detailOptimised' => __( '%s optimised', 'wp-admin-speedboost' ),
+					'detailOptimised' => __( '%s optimised', 'fd-admin-speedboost' ),
 					/* translators: %s: name of the table being optimised */
-					'detailOptimising' => __( 'Optimising %s', 'wp-admin-speedboost' ),
+					'detailOptimising' => __( 'Optimising %s', 'fd-admin-speedboost' ),
 					/* translators: 1: records removed, 2: records that could not be removed */
-					'detailPartial'  => __( '%1$s removed, %2$s could not be', 'wp-admin-speedboost' ),
-					'detailDone'     => __( 'Done', 'wp-admin-speedboost' ),
-					'detailFailed'   => __( 'Stopped', 'wp-admin-speedboost' ),
+					'detailPartial'  => __( '%1$s removed, %2$s could not be', 'fd-admin-speedboost' ),
+					'detailDone'     => __( 'Done', 'fd-admin-speedboost' ),
+					'detailFailed'   => __( 'Stopped', 'fd-admin-speedboost' ),
 					/* translators: %s: name of the cleanup step that just finished */
-					'stepFinished'   => __( '%s: done.', 'wp-admin-speedboost' ),
-					'notAvailable'   => __( 'Not available', 'wp-admin-speedboost' ),
-					'copied'         => __( 'Copied', 'wp-admin-speedboost' ),
-					'copyCode'       => __( 'Copy code', 'wp-admin-speedboost' ),
-					'copyFailed'     => __( 'Could not copy automatically. Select and copy the code below.', 'wp-admin-speedboost' ),
-					'mediaFailed'    => __( 'The media library could not open. Reload this page and try again.', 'wp-admin-speedboost' ),
-					'customImage'    => __( 'Custom image', 'wp-admin-speedboost' ),
-					'defaultImage'   => __( 'Bundled default image', 'wp-admin-speedboost' ),
+					'stepFinished'   => __( '%s: done.', 'fd-admin-speedboost' ),
+					'notAvailable'   => __( 'Not available', 'fd-admin-speedboost' ),
+					'copied'         => __( 'Copied', 'fd-admin-speedboost' ),
+					'copyCode'       => __( 'Copy code', 'fd-admin-speedboost' ),
+					'copyFailed'     => __( 'Could not copy automatically. Select and copy the code below.', 'fd-admin-speedboost' ),
+					'mediaFailed'    => __( 'The media library could not open. Reload this page and try again.', 'fd-admin-speedboost' ),
+					'customImage'    => __( 'Custom image', 'fd-admin-speedboost' ),
+					'defaultImage'   => __( 'Bundled default image', 'fd-admin-speedboost' ),
 					/* translators: %s: the login URL that will apply after saving */
-					'loginPreviewNew' => __( 'Login URL after saving: %s', 'wp-admin-speedboost' ),
+					'loginPreviewNew' => __( 'Login URL after saving: %s', 'fd-admin-speedboost' ),
 					/* translators: %s: the currently active login URL */
-					'loginPreviewNow' => __( 'Current login URL: %s', 'wp-admin-speedboost' ),
+					'loginPreviewNow' => __( 'Current login URL: %s', 'fd-admin-speedboost' ),
 				],
 			]
 		);
@@ -489,7 +520,7 @@ class WPASB_Settings_Page {
 
 	public function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'wp-admin-speedboost' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'fd-admin-speedboost' ) );
 		}
 
 		// Settings > * screens get this from options-head.php; a top-level
@@ -508,8 +539,7 @@ class WPASB_Settings_Page {
 			}
 		}
 
-		// One flat list, ordered by group so related modules still sit
-		// together, but without the group boxes that made the page long.
+		// One list, ordered by group.
 		$ordered = [];
 		$claimed = [];
 		foreach ( $groups as $key => $group ) {
@@ -538,8 +568,8 @@ class WPASB_Settings_Page {
 
 				<header class="wpasb-header">
 					<div class="wpasb-header-identity">
-						<h1 class="wpasb-header-title"><?php esc_html_e( 'Admin Speedboost & Security', 'wp-admin-speedboost' ); ?></h1>
-						<p class="wpasb-header-subtitle"><?php esc_html_e( 'A faster, quieter, safer WordPress admin.', 'wp-admin-speedboost' ); ?></p>
+						<h1 class="wpasb-header-title"><?php esc_html_e( 'FD Admin Speedboost', 'fd-admin-speedboost' ); ?></h1>
+						<p class="wpasb-header-subtitle"><?php esc_html_e( 'Less clutter in wp-admin and a safer login.', 'fd-admin-speedboost' ); ?></p>
 					</div>
 					<div class="wpasb-header-summary" id="wpasb-summary">
 						<p class="wpasb-summary-count" id="wpasb-summary-count"
@@ -547,24 +577,27 @@ class WPASB_Settings_Page {
 							<?php
 							printf(
 								/* translators: %1$d: enabled modules, %2$d: total modules */
-								esc_html__( '%1$d of %2$d modules enabled', 'wp-admin-speedboost' ),
+								esc_html__( '%1$d of %2$d modules enabled', 'fd-admin-speedboost' ),
 								(int) $active,
 								(int) $total
 							);
 							?>
 						</p>
-						<p class="wpasb-summary-state" id="wpasb-summary-state"><?php esc_html_e( 'Saved configuration', 'wp-admin-speedboost' ); ?></p>
+						<p class="wpasb-summary-state" id="wpasb-summary-state"><?php esc_html_e( 'Saved configuration', 'fd-admin-speedboost' ); ?></p>
 					</div>
 				</header>
 
-				<?php WPASB_Updater::render_status_panel(); ?>
+				<?php
+				/** Fires under the page header of the Modules screen. */
+				do_action( 'wpasb_settings_header' );
+				?>
 
 				<?php if ( WPASB_Security::safe_mode() ) : ?>
 					<div class="notice notice-warning inline"><p>
 						<?php
 						printf(
 							/* translators: %s: constant name */
-							esc_html__( 'Security safe mode is on (%s in wp-config.php): the login limiter and the other new security modules are not running, whatever their switches say.', 'wp-admin-speedboost' ),
+							esc_html__( 'Security safe mode is on (%s in wp-config.php): the login limiter and the other new security modules are not running, whatever their switches say.', 'fd-admin-speedboost' ),
 							'<code>WPASB_SECURITY_SAFE_MODE</code>'
 						);
 						?>
@@ -576,38 +609,37 @@ class WPASB_Settings_Page {
 
 					<div class="wpasb-module-toolbar">
 						<div class="wpasb-module-toolbar-text">
-							<h2 class="wpasb-section-title"><?php esc_html_e( 'Modules', 'wp-admin-speedboost' ); ?></h2>
-							<p class="wpasb-section-desc"><?php esc_html_e( 'Switches take effect only after you save.', 'wp-admin-speedboost' ); ?></p>
+							<h2 class="wpasb-section-title"><?php esc_html_e( 'Modules', 'fd-admin-speedboost' ); ?></h2>
+							<p class="wpasb-section-desc"><?php esc_html_e( 'Switches take effect only after you save.', 'fd-admin-speedboost' ); ?></p>
 						</div>
 						<div class="wpasb-module-tools">
 							<div class="wpasb-search-control">
-								<label class="screen-reader-text" for="wpasb-search"><?php esc_html_e( 'Find a module', 'wp-admin-speedboost' ); ?></label>
+								<label class="screen-reader-text" for="wpasb-search"><?php esc_html_e( 'Find a module', 'fd-admin-speedboost' ); ?></label>
 								<?php echo $this->icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 								<input type="search" id="wpasb-search" class="wpasb-search-input" autocomplete="off"
-									placeholder="<?php esc_attr_e( 'Find a module…', 'wp-admin-speedboost' ); ?>">
+									placeholder="<?php esc_attr_e( 'Find a module...', 'fd-admin-speedboost' ); ?>">
 								<button type="button" class="wpasb-search-clear" id="wpasb-search-clear" hidden>
-									<span class="screen-reader-text"><?php esc_html_e( 'Clear search', 'wp-admin-speedboost' ); ?></span>
+									<span class="screen-reader-text"><?php esc_html_e( 'Clear search', 'fd-admin-speedboost' ); ?></span>
 									<?php echo $this->icon( 'clear' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 								</button>
 							</div>
 							<?php
-							// One button, not two: it enables everything unless
-							// everything is already on, so the action always has
-							// a visible effect and states what it will do.
+							// Enables everything, or disables everything when
+							// all modules are on.
 							$all_on = ( $active === $total );
 							?>
 							<button type="button" class="wpasb-btn wpasb-btn--quiet" id="wpasb-toggle-all"
-								data-enable-label="<?php esc_attr_e( 'Enable all', 'wp-admin-speedboost' ); ?>"
-								data-disable-label="<?php esc_attr_e( 'Disable all', 'wp-admin-speedboost' ); ?>">
-								<?php echo $all_on ? esc_html__( 'Disable all', 'wp-admin-speedboost' ) : esc_html__( 'Enable all', 'wp-admin-speedboost' ); ?>
+								data-enable-label="<?php esc_attr_e( 'Enable all', 'fd-admin-speedboost' ); ?>"
+								data-disable-label="<?php esc_attr_e( 'Disable all', 'fd-admin-speedboost' ); ?>">
+								<?php echo $all_on ? esc_html__( 'Disable all', 'fd-admin-speedboost' ) : esc_html__( 'Enable all', 'fd-admin-speedboost' ); ?>
 							</button>
 						</div>
 						<p class="wpasb-search-status screen-reader-text" id="wpasb-search-status" role="status" aria-live="polite"></p>
 					</div>
 
 					<p class="wpasb-search-empty" id="wpasb-search-empty" hidden>
-						<?php esc_html_e( 'No modules match your search.', 'wp-admin-speedboost' ); ?>
-						<button type="button" class="wpasb-link-button" data-wpasb-clear-search><?php esc_html_e( 'Clear search', 'wp-admin-speedboost' ); ?></button>
+						<?php esc_html_e( 'No modules match your search.', 'fd-admin-speedboost' ); ?>
+						<button type="button" class="wpasb-link-button" data-wpasb-clear-search><?php esc_html_e( 'Clear search', 'fd-admin-speedboost' ); ?></button>
 					</p>
 
 					<div class="wpasb-module-list">
@@ -617,8 +649,7 @@ class WPASB_Settings_Page {
 							$module = $entry['module'];
 							$is_on  = ! empty( $enabled[ $slug ] );
 							$wide   = in_array( $slug, [ 'hide-login', 'custom-login', 'login-limiter', 'user-enum-block', 'security-headers' ], true );
-							// Descriptions are trimmed to their lead sentence:
-							// the row is a scannable index, not documentation.
+							// The row shows only the first sentence.
 							list( $lead ) = $this->split_description( $module['description'] );
 							$new_group    = ( $entry['group'] !== $last_group );
 							$last_group   = $entry['group'];
@@ -638,7 +669,7 @@ class WPASB_Settings_Page {
 										<?php
 										printf(
 											/* translators: %s: module name */
-											esc_html__( 'Enable %s', 'wp-admin-speedboost' ),
+											esc_html__( 'Enable %s', 'fd-admin-speedboost' ),
 											esc_html( $module['name'] )
 										);
 										?>
@@ -659,7 +690,7 @@ class WPASB_Settings_Page {
 									<span class="wpasb-row-name"><?php echo esc_html( $module['name'] ); ?></span>
 									<span class="wpasb-row-desc"><?php echo esc_html( $lead ); ?></span>
 									<?php if ( 'admin-menu-editor' === $slug && $is_on ) : ?>
-										<a class="wpasb-row-link" href="<?php echo esc_url( admin_url( 'admin.php?page=wpasb-admin-menu' ) ); ?>"><?php esc_html_e( 'Manage menu', 'wp-admin-speedboost' ); ?> &rarr;</a>
+										<a class="wpasb-row-link" href="<?php echo esc_url( admin_url( 'admin.php?page=wpasb-admin-menu' ) ); ?>"><?php esc_html_e( 'Manage menu', 'fd-admin-speedboost' ); ?></a>
 									<?php endif; ?>
 								</div>
 
@@ -681,10 +712,10 @@ class WPASB_Settings_Page {
 					</div>
 
 					<div class="wpasb-savebar" id="wpasb-savebar">
-						<p class="wpasb-savebar-status"><?php esc_html_e( 'Unsaved changes', 'wp-admin-speedboost' ); ?></p>
+						<p class="wpasb-savebar-status"><?php esc_html_e( 'Unsaved changes', 'fd-admin-speedboost' ); ?></p>
 						<div class="wpasb-savebar-actions">
-							<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-discard"><?php esc_html_e( 'Discard changes', 'wp-admin-speedboost' ); ?></button>
-							<button type="submit" class="wpasb-btn wpasb-btn--primary" id="wpasb-save"><?php esc_html_e( 'Save changes', 'wp-admin-speedboost' ); ?></button>
+							<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-discard"><?php esc_html_e( 'Discard changes', 'fd-admin-speedboost' ); ?></button>
+							<button type="submit" class="wpasb-btn wpasb-btn--primary" id="wpasb-save"><?php esc_html_e( 'Save changes', 'fd-admin-speedboost' ); ?></button>
 						</div>
 					</div>
 				</form>
@@ -692,17 +723,17 @@ class WPASB_Settings_Page {
 				<?php $this->render_cleanup_section(); ?>
 
 				<section class="wpasb-server">
-					<h2 class="wpasb-section-title"><?php esc_html_e( 'Server recommendations', 'wp-admin-speedboost' ); ?></h2>
-					<p class="wpasb-section-desc"><?php esc_html_e( 'These are managed on your server, not by the module switches above.', 'wp-admin-speedboost' ); ?></p>
+					<h2 class="wpasb-section-title"><?php esc_html_e( 'Server recommendations', 'fd-admin-speedboost' ); ?></h2>
+					<p class="wpasb-section-desc"><?php esc_html_e( 'These are managed on your server, not by the module switches above.', 'fd-admin-speedboost' ); ?></p>
 
 					<div class="wpasb-server-grid">
 						<div class="wpasb-panel wpasb-config-card">
-							<h3 class="wpasb-panel-title"><?php esc_html_e( 'WordPress configuration', 'wp-admin-speedboost' ); ?></h3>
+							<h3 class="wpasb-panel-title"><?php esc_html_e( 'WordPress configuration', 'fd-admin-speedboost' ); ?></h3>
 							<p class="wpasb-panel-desc">
 								<?php
 								printf(
 									/* translators: %s: the wp-config.php marker comment */
-									esc_html__( 'A recommendation to review, not something this plugin applies. Add it above the %s line.', 'wp-admin-speedboost' ),
+									esc_html__( 'A recommendation to review, not something this plugin applies. Add it above the %s line.', 'fd-admin-speedboost' ),
 									'<code>' . esc_html( "/* That's all, stop editing! */" ) . '</code>'
 								);
 								?>
@@ -711,7 +742,7 @@ class WPASB_Settings_Page {
 								<span class="wpasb-code-filename">wp-config.php</span>
 								<button type="button" class="wpasb-btn wpasb-btn--quiet wpasb-copy" data-copy-target="wpasb-config-code">
 									<?php echo $this->icon( 'copy' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-									<span class="wpasb-copy-label"><?php esc_html_e( 'Copy code', 'wp-admin-speedboost' ); ?></span>
+									<span class="wpasb-copy-label"><?php esc_html_e( 'Copy code', 'fd-admin-speedboost' ); ?></span>
 								</button>
 							</div>
 							<pre class="wpasb-code" id="wpasb-config-code"><?php echo esc_html(
@@ -736,8 +767,8 @@ class WPASB_Settings_Page {
 						<?php
 						printf(
 							/* translators: %s: link to the plugin author's website */
-							esc_html__( 'WP Admin Speedboost & Security by %s', 'wp-admin-speedboost' ),
-							'<a href="https://fidodesign.net/" target="_blank" rel="noopener noreferrer">FidoDesign</a>'
+							esc_html__( 'FD Admin Speedboost by %s', 'fd-admin-speedboost' ),
+							'<a href="https://fidodesign.net/" target="_blank" rel="noopener noreferrer">Fido Design</a>'
 						);
 						?>
 					</p>
@@ -757,31 +788,31 @@ class WPASB_Settings_Page {
 		<section class="wpasb-cleanup" id="wpasb-cleanup" data-state="idle">
 			<div class="wpasb-cleanup-intro">
 				<div class="wpasb-cleanup-text">
-					<h2 class="wpasb-cleanup-title"><?php esc_html_e( 'Database cleanup', 'wp-admin-speedboost' ); ?></h2>
-					<p class="wpasb-cleanup-desc"><?php esc_html_e( 'Delete revisions and expired transients, remove orphaned metadata, optimise tables.', 'wp-admin-speedboost' ); ?></p>
-					<p class="wpasb-cleanup-hint"><?php esc_html_e( 'Start with a scan. It only reads your database, and nothing is deleted until you have reviewed the results and confirmed.', 'wp-admin-speedboost' ); ?></p>
+					<h2 class="wpasb-cleanup-title"><?php esc_html_e( 'Database cleanup', 'fd-admin-speedboost' ); ?></h2>
+					<p class="wpasb-cleanup-desc"><?php esc_html_e( 'Delete revisions and expired transients, remove orphaned metadata, optimise tables.', 'fd-admin-speedboost' ); ?></p>
+					<p class="wpasb-cleanup-hint"><?php esc_html_e( 'Start with a scan. It only reads your database, and nothing is deleted until you have reviewed the results and confirmed.', 'fd-admin-speedboost' ); ?></p>
 					<p class="wpasb-cleanup-warning">
 						<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-						<span><?php esc_html_e( 'Permanently deletes data. Back up first.', 'wp-admin-speedboost' ); ?></span>
+						<span><?php esc_html_e( 'Permanently deletes data. Back up first.', 'fd-admin-speedboost' ); ?></span>
 					</p>
 				</div>
 				<div class="wpasb-cleanup-launch">
 					<?php /* Hidden until the script runs: without JavaScript there is no scan, so no button. */ ?>
-					<button type="button" class="wpasb-btn wpasb-btn--light" id="wpasb-cleanup-scan" hidden><?php esc_html_e( 'Scan database', 'wp-admin-speedboost' ); ?></button>
+					<button type="button" class="wpasb-btn wpasb-btn--light" id="wpasb-cleanup-scan" hidden><?php esc_html_e( 'Scan database', 'fd-admin-speedboost' ); ?></button>
 				</div>
 			</div>
 
 			<noscript>
-				<p class="wpasb-cleanup-nojs"><?php esc_html_e( 'JavaScript is required to scan and review the cleanup before anything is deleted. Turn it on for this page to use database cleanup.', 'wp-admin-speedboost' ); ?></p>
+				<p class="wpasb-cleanup-nojs"><?php esc_html_e( 'JavaScript is required to scan and review the cleanup before anything is deleted. Turn it on for this page to use database cleanup.', 'fd-admin-speedboost' ); ?></p>
 			</noscript>
 
 			<p class="wpasb-cleanup-scanning" id="wpasb-cleanup-scanning" role="status" hidden>
 				<span class="wpasb-spinner" aria-hidden="true"></span>
-				<span class="wpasb-cleanup-scanning-text"><?php esc_html_e( 'Scanning your database…', 'wp-admin-speedboost' ); ?></span>
+				<span class="wpasb-cleanup-scanning-text"><?php esc_html_e( 'Scanning your database...', 'fd-admin-speedboost' ); ?></span>
 			</p>
 
 			<div class="wpasb-cleanup-review" id="wpasb-cleanup-review" hidden>
-				<h3 class="wpasb-cleanup-review-title" id="wpasb-cleanup-review-title" tabindex="-1"><?php esc_html_e( 'Review what will be cleaned', 'wp-admin-speedboost' ); ?></h3>
+				<h3 class="wpasb-cleanup-review-title" id="wpasb-cleanup-review-title" tabindex="-1"><?php esc_html_e( 'Review what will be cleaned', 'fd-admin-speedboost' ); ?></h3>
 				<p class="wpasb-cleanup-summary" id="wpasb-cleanup-summary"></p>
 
 				<ul class="wpasb-cats" id="wpasb-cleanup-cats"></ul>
@@ -792,21 +823,21 @@ class WPASB_Settings_Page {
 					<label class="wpasb-check wpasb-check--consent">
 						<input type="checkbox" class="wpasb-check-input" id="wpasb-cleanup-consent">
 						<span class="wpasb-check-box" aria-hidden="true"></span>
-						<span class="wpasb-check-label"><?php esc_html_e( 'I have reviewed the list above, I have a backup, and I understand the selected records will be permanently deleted.', 'wp-admin-speedboost' ); ?></span>
+						<span class="wpasb-check-label"><?php esc_html_e( 'I have reviewed the list above, I have a backup, and I understand the selected records will be permanently deleted.', 'fd-admin-speedboost' ); ?></span>
 					</label>
-					<p class="wpasb-cleanup-note"><?php esc_html_e( 'This does not save your module settings. Anything unsaved above stays unsaved.', 'wp-admin-speedboost' ); ?></p>
+					<p class="wpasb-cleanup-note"><?php esc_html_e( 'This does not save your module settings. Anything unsaved above stays unsaved.', 'fd-admin-speedboost' ); ?></p>
 				</div>
 
 				<div class="wpasb-cleanup-actions" id="wpasb-cleanup-actions">
-					<button type="button" class="wpasb-btn wpasb-btn--outline-dark" id="wpasb-cleanup-cancel"><?php esc_html_e( 'Cancel', 'wp-admin-speedboost' ); ?></button>
-					<button type="button" class="wpasb-btn wpasb-btn--light" id="wpasb-cleanup-run" disabled aria-describedby="wpasb-cleanup-gate"><?php esc_html_e( 'Clean up', 'wp-admin-speedboost' ); ?></button>
+					<button type="button" class="wpasb-btn wpasb-btn--outline-dark" id="wpasb-cleanup-cancel"><?php esc_html_e( 'Cancel', 'fd-admin-speedboost' ); ?></button>
+					<button type="button" class="wpasb-btn wpasb-btn--light" id="wpasb-cleanup-run" disabled aria-describedby="wpasb-cleanup-gate"><?php esc_html_e( 'Clean up', 'fd-admin-speedboost' ); ?></button>
 					<p class="wpasb-cleanup-gate" id="wpasb-cleanup-gate"></p>
 				</div>
 			</div>
 
 			<div class="wpasb-cleanup-progress" id="wpasb-cleanup-progress" hidden>
 				<div class="wpasb-progress-head">
-					<h3 class="wpasb-progress-title" id="wpasb-cleanup-progress-title" tabindex="-1"><?php esc_html_e( 'Cleaning database…', 'wp-admin-speedboost' ); ?></h3>
+					<h3 class="wpasb-progress-title" id="wpasb-cleanup-progress-title" tabindex="-1"><?php esc_html_e( 'Cleaning database...', 'fd-admin-speedboost' ); ?></h3>
 					<span class="wpasb-progress-percent" id="wpasb-cleanup-percent" aria-hidden="true">0%</span>
 				</div>
 				<div class="wpasb-progress-track" id="wpasb-cleanup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="wpasb-cleanup-progress-title">
@@ -824,29 +855,29 @@ class WPASB_Settings_Page {
 				<p class="wpasb-cleanup-result-message"></p>
 				<dl class="wpasb-cleanup-result-grid">
 					<div class="wpasb-cleanup-result-item" data-key="revisions">
-						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Revisions deleted', 'wp-admin-speedboost' ); ?></dt>
-						<dd class="wpasb-cleanup-result-value">—</dd>
+						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Revisions deleted', 'fd-admin-speedboost' ); ?></dt>
+						<dd class="wpasb-cleanup-result-value">-</dd>
 					</div>
 					<div class="wpasb-cleanup-result-item" data-key="transients">
-						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Expired transients deleted', 'wp-admin-speedboost' ); ?></dt>
-						<dd class="wpasb-cleanup-result-value">—</dd>
+						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Expired transients deleted', 'fd-admin-speedboost' ); ?></dt>
+						<dd class="wpasb-cleanup-result-value">-</dd>
 					</div>
 					<div class="wpasb-cleanup-result-item" data-key="orphan_meta">
-						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Orphaned meta rows removed', 'wp-admin-speedboost' ); ?></dt>
-						<dd class="wpasb-cleanup-result-value">—</dd>
+						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Orphaned meta rows removed', 'fd-admin-speedboost' ); ?></dt>
+						<dd class="wpasb-cleanup-result-value">-</dd>
 					</div>
 					<div class="wpasb-cleanup-result-item" data-key="tables">
-						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Tables optimised', 'wp-admin-speedboost' ); ?></dt>
-						<dd class="wpasb-cleanup-result-value">—</dd>
+						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'Tables optimised', 'fd-admin-speedboost' ); ?></dt>
+						<dd class="wpasb-cleanup-result-value">-</dd>
 					</div>
 					<div class="wpasb-cleanup-result-item wpasb-cleanup-result-item--full" data-key="skipped_innodb">
-						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'InnoDB tables skipped', 'wp-admin-speedboost' ); ?></dt>
-						<dd class="wpasb-cleanup-result-value">—</dd>
+						<dt class="wpasb-cleanup-result-label"><?php esc_html_e( 'InnoDB tables skipped', 'fd-admin-speedboost' ); ?></dt>
+						<dd class="wpasb-cleanup-result-value">-</dd>
 					</div>
 				</dl>
 				<p class="wpasb-cleanup-result-note"></p>
 				<div class="wpasb-cleanup-result-actions">
-					<button type="button" class="wpasb-btn wpasb-btn--outline-dark" id="wpasb-cleanup-again"><?php esc_html_e( 'Scan again', 'wp-admin-speedboost' ); ?></button>
+					<button type="button" class="wpasb-btn wpasb-btn--outline-dark" id="wpasb-cleanup-again"><?php esc_html_e( 'Scan again', 'fd-admin-speedboost' ); ?></button>
 				</div>
 			</section>
 
@@ -859,16 +890,17 @@ class WPASB_Settings_Page {
 	 * Login slug fields, attached under the Hide Login URL module card.
 	 */
 	private function render_login_fields( $active ) {
-		$home      = trailingslashit( home_url() );
-		$permalink = (bool) get_option( 'permalink_structure' );
-		$prefix    = $home . ( $permalink ? '' : '?' );
-		$slug      = get_option( WPASB_Hide_Login::OPT_SLUG, WPASB_Hide_Login::default_slug() );
+		$prefix    = WPASB_Hide_Login::url_prefix();
+		$slug      = (string) get_option( WPASB_Hide_Login::OPT_SLUG, '' );
+		if ( '' === $slug ) {
+			$slug = $active ? WPASB_Hide_Login::default_slug() : WPASB_Hide_Login::suggested_slug();
+		}
 		$redirect  = get_option( WPASB_Hide_Login::OPT_REDIRECT, WPASB_Hide_Login::default_redirect() );
 		?>
 		<div class="wpasb-module-settings wpasb-login-settings" id="wpasb-panel-hide-login" <?php echo $active ? '' : 'hidden'; ?>>
 			<div class="wpasb-field-row">
 				<p class="wpasb-field">
-					<label class="wpasb-field-label" for="wpasb-login-slug"><?php esc_html_e( 'Login path', 'wp-admin-speedboost' ); ?></label>
+					<label class="wpasb-field-label" for="wpasb-login-slug"><?php esc_html_e( 'Login path', 'fd-admin-speedboost' ); ?></label>
 					<span class="wpasb-url-field">
 						<span class="wpasb-url-prefix"><?php echo esc_html( $prefix ); ?></span>
 						<input
@@ -881,7 +913,7 @@ class WPASB_Settings_Page {
 				</p>
 
 				<p class="wpasb-field">
-					<label class="wpasb-field-label" for="wpasb-login-redirect"><?php esc_html_e( 'Redirect path', 'wp-admin-speedboost' ); ?></label>
+					<label class="wpasb-field-label" for="wpasb-login-redirect"><?php esc_html_e( 'Redirect path', 'fd-admin-speedboost' ); ?></label>
 					<span class="wpasb-url-field">
 						<span class="wpasb-url-prefix"><?php echo esc_html( $prefix ); ?></span>
 						<input
@@ -899,13 +931,13 @@ class WPASB_Settings_Page {
 				if ( $active ) {
 					printf(
 						/* translators: %s: current login URL */
-						esc_html__( 'Current login URL: %s', 'wp-admin-speedboost' ),
+						esc_html__( 'Current login URL: %s', 'fd-admin-speedboost' ),
 						'<strong>' . esc_html( $prefix . $slug ) . '</strong>'
 					);
 				} else {
 					printf(
 						/* translators: %s: login URL that will apply after saving */
-						esc_html__( 'Login URL after saving: %s', 'wp-admin-speedboost' ),
+						esc_html__( 'Login URL after saving: %s', 'fd-admin-speedboost' ),
 						'<strong>' . esc_html( $prefix . $slug ) . '</strong>'
 					);
 				}
@@ -914,14 +946,14 @@ class WPASB_Settings_Page {
 
 			<p class="wpasb-field-warning">
 				<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-				<span><?php esc_html_e( 'Bookmark your new login URL before you sign out.', 'wp-admin-speedboost' ); ?></span>
+				<span><?php esc_html_e( 'Bookmark your new login URL before you sign out.', 'fd-admin-speedboost' ); ?></span>
 			</p>
 
-			<p class="wpasb-field-help"><?php esc_html_e( 'Redirect path: where logged-out visitors land on wp-login.php or wp-admin.', 'wp-admin-speedboost' ); ?></p>
+			<p class="wpasb-field-help"><?php esc_html_e( 'Logged-out visitors who open wp-admin are sent to the redirect path. wp-login.php always answers 404.', 'fd-admin-speedboost' ); ?></p>
 		</div>
 
 		<p class="wpasb-module-settings-hint" data-hint-for="hide-login" <?php echo $active ? 'hidden' : ''; ?>>
-			<?php esc_html_e( 'Enable this module to configure it.', 'wp-admin-speedboost' ); ?>
+			<?php esc_html_e( 'Switch this module on to see its settings.', 'fd-admin-speedboost' ); ?>
 		</p>
 		<?php
 	}
@@ -954,13 +986,13 @@ class WPASB_Settings_Page {
 					<img
 						id="wpasb-splash-preview-img"
 						src="<?php echo esc_url( $preview_url ); ?>"
-						alt="<?php esc_attr_e( 'Login splash preview', 'wp-admin-speedboost' ); ?>"
+						alt="<?php esc_attr_e( 'Login splash preview', 'fd-admin-speedboost' ); ?>"
 					>
 				</div>
 
 				<div class="wpasb-splash-controls">
-					<p class="wpasb-splash-source" id="wpasb-splash-default-note" data-default-label="<?php esc_attr_e( 'Bundled default image', 'wp-admin-speedboost' ); ?>" data-custom-label="<?php esc_attr_e( 'Custom image', 'wp-admin-speedboost' ); ?>">
-						<?php echo $is_default ? esc_html__( 'Bundled default image', 'wp-admin-speedboost' ) : esc_html__( 'Custom image', 'wp-admin-speedboost' ); ?>
+					<p class="wpasb-splash-source" id="wpasb-splash-default-note" data-default-label="<?php esc_attr_e( 'Bundled default image', 'fd-admin-speedboost' ); ?>" data-custom-label="<?php esc_attr_e( 'Custom image', 'fd-admin-speedboost' ); ?>">
+						<?php echo $is_default ? esc_html__( 'Bundled default image', 'fd-admin-speedboost' ) : esc_html__( 'Custom image', 'fd-admin-speedboost' ); ?>
 					</p>
 
 					<input
@@ -971,23 +1003,23 @@ class WPASB_Settings_Page {
 					>
 
 					<div class="wpasb-splash-buttons">
-						<button type="button" class="wpasb-btn wpasb-btn--outline" id="wpasb-splash-choose"><?php esc_html_e( 'Choose image', 'wp-admin-speedboost' ); ?></button>
+						<button type="button" class="wpasb-btn wpasb-btn--outline" id="wpasb-splash-choose"><?php esc_html_e( 'Choose image', 'fd-admin-speedboost' ); ?></button>
 						<button
 							type="button"
 							class="wpasb-link-button"
 							id="wpasb-splash-reset"
 							<?php echo $splash_id > 0 ? '' : 'hidden'; ?>
-						><?php esc_html_e( 'Reset to default', 'wp-admin-speedboost' ); ?></button>
+						><?php esc_html_e( 'Reset to default', 'fd-admin-speedboost' ); ?></button>
 					</div>
 
 					<p class="wpasb-field-help wpasb-splash-error" id="wpasb-splash-error" hidden></p>
-					<p class="wpasb-field-help"><?php esc_html_e( 'The site logo beside the form comes from your theme logo or site icon. Set it under Appearance > Customize.', 'wp-admin-speedboost' ); ?></p>
+					<p class="wpasb-field-help"><?php esc_html_e( 'The site logo beside the form comes from your theme logo or site icon. Set it under Appearance > Customize.', 'fd-admin-speedboost' ); ?></p>
 				</div>
 			</div>
 		</div>
 
 		<p class="wpasb-module-settings-hint" data-hint-for="custom-login" <?php echo $active ? 'hidden' : ''; ?>>
-			<?php esc_html_e( 'Enable this module to configure it.', 'wp-admin-speedboost' ); ?>
+			<?php esc_html_e( 'Switch this module on to see its settings.', 'fd-admin-speedboost' ); ?>
 		</p>
 		<?php
 	}
@@ -1003,7 +1035,7 @@ class WPASB_Settings_Page {
 	private function render_security_hint( $slug, $active ) {
 		?>
 		<p class="wpasb-module-settings-hint" data-hint-for="<?php echo esc_attr( $slug ); ?>" <?php echo $active ? 'hidden' : ''; ?>>
-			<?php esc_html_e( 'Enable this module to configure it.', 'wp-admin-speedboost' ); ?>
+			<?php esc_html_e( 'Switch this module on to see its settings.', 'fd-admin-speedboost' ); ?>
 		</p>
 		<?php
 	}
@@ -1032,6 +1064,7 @@ class WPASB_Settings_Page {
 
 		$settings = WPASB_Security::settings();
 		$conflict = WPASB_Security::conflict();
+		$proxied  = WPASB_Security::behind_unknown_proxy();
 		$proxy    = $settings['proxy_mode'];
 		$your_ip  = WPASB_Security::client_ip();
 		$via_cf   = WPASB_Security::via_cloudflare();
@@ -1045,58 +1078,63 @@ class WPASB_Settings_Page {
 					<span>
 						<?php
 						/* translators: %s: name of another security plugin */
-						printf( esc_html__( '%s is active and already limits logins, so this module stays off while it is.', 'wp-admin-speedboost' ), esc_html( $conflict ) );
+						printf( esc_html__( '%s is active and already limits logins, so this module stays off while it is.', 'fd-admin-speedboost' ), esc_html( WPASB_Plugin::plugin_name( $conflict ) ) );
 						?>
 					</span>
 				</p>
 			<?php endif; ?>
 
-			<p class="wpasb-field-help wpasb-security-policy"><?php esc_html_e( '5 failed logins in 15 minutes for one IP and username, or 20 for one IP across all usernames, lock that IP for 15 minutes. The 4th lockout within 24 hours locks for 24 hours.', 'wp-admin-speedboost' ); ?></p>
+			<p class="wpasb-field-help wpasb-security-policy"><?php esc_html_e( '5 failed logins in 15 minutes for one IP and username, or 20 for one IP across all usernames, lock that IP for 15 minutes. The 4th lockout within 24 hours locks for 24 hours.', 'fd-admin-speedboost' ); ?></p>
 
-			<?php $this->render_option_check( 'limiter_remaining', __( 'Tell the visitor how many attempts are left', 'wp-admin-speedboost' ), ! empty( $settings['limiter_remaining'] ) ); ?>
+			<?php $this->render_option_check( 'limiter_remaining', __( 'Tell the visitor how many attempts are left', 'fd-admin-speedboost' ), ! empty( $settings['limiter_remaining'] ) ); ?>
 
 			<div class="wpasb-field-row">
 				<p class="wpasb-field">
-					<label class="wpasb-field-label" for="wpasb-sec-allowlist"><?php esc_html_e( 'Never lock these IPs', 'wp-admin-speedboost' ); ?></label>
-					<textarea class="wpasb-textarea" id="wpasb-sec-allowlist" name="<?php echo esc_attr( $this->security_name( 'allowlist' ) ); ?>" rows="3" spellcheck="false" placeholder="<?php esc_attr_e( 'e.g. 203.0.113.7', 'wp-admin-speedboost' ); ?>"><?php echo esc_textarea( implode( "
+					<label class="wpasb-field-label" for="wpasb-sec-allowlist"><?php esc_html_e( 'Never lock these IPs', 'fd-admin-speedboost' ); ?></label>
+					<textarea class="wpasb-textarea" id="wpasb-sec-allowlist" name="<?php echo esc_attr( $this->security_name( 'allowlist' ) ); ?>" rows="3" spellcheck="false" placeholder="<?php esc_attr_e( 'e.g. 203.0.113.7', 'fd-admin-speedboost' ); ?>"><?php echo esc_textarea( implode( "
 ", $settings['allowlist'] ) ); ?></textarea>
 					<span class="wpasb-field-help">
 						<?php
 						/* translators: %d: maximum number of entries */
-						printf( esc_html__( 'One IP or CIDR range per line, up to %d.', 'wp-admin-speedboost' ), (int) WPASB_Security::ALLOWLIST_MAX );
+						printf( esc_html__( 'One IP or CIDR range per line, up to %d.', 'fd-admin-speedboost' ), (int) WPASB_Security::ALLOWLIST_MAX );
 						if ( '' !== $your_ip ) {
 							echo ' ';
 							/* translators: %s: the visitor's IP address */
-							printf( esc_html__( 'Your IP: %s', 'wp-admin-speedboost' ), '<code>' . esc_html( $your_ip ) . '</code>' );
+							printf( esc_html__( 'Your IP: %s', 'fd-admin-speedboost' ), '<code>' . esc_html( $your_ip ) . '</code>' );
 						}
 						?>
 					</span>
 				</p>
 
 				<p class="wpasb-field">
-					<label class="wpasb-field-label" for="wpasb-sec-proxy"><?php esc_html_e( 'Visitor IP comes from', 'wp-admin-speedboost' ); ?></label>
+					<label class="wpasb-field-label" for="wpasb-sec-proxy"><?php esc_html_e( 'Visitor IP comes from', 'fd-admin-speedboost' ); ?></label>
 					<select class="wpasb-select" id="wpasb-sec-proxy" name="<?php echo esc_attr( $this->security_name( 'proxy_mode' ) ); ?>">
-						<option value="auto" <?php selected( 'auto', $proxy ); ?>><?php esc_html_e( 'Automatic (detect Cloudflare)', 'wp-admin-speedboost' ); ?></option>
-						<option value="cloudflare" <?php selected( 'cloudflare', $proxy ); ?>><?php esc_html_e( 'Cloudflare (CF-Connecting-IP)', 'wp-admin-speedboost' ); ?></option>
-						<option value="remote" <?php selected( 'remote', $proxy ); ?>><?php esc_html_e( 'The connection only (REMOTE_ADDR)', 'wp-admin-speedboost' ); ?></option>
+						<option value="auto" <?php selected( 'auto', $proxy ); ?>><?php esc_html_e( 'Automatic (detect Cloudflare)', 'fd-admin-speedboost' ); ?></option>
+						<option value="cloudflare" <?php selected( 'cloudflare', $proxy ); ?>><?php esc_html_e( 'Cloudflare (CF-Connecting-IP)', 'fd-admin-speedboost' ); ?></option>
+						<option value="remote" <?php selected( 'remote', $proxy ); ?>><?php esc_html_e( 'The connection only (REMOTE_ADDR)', 'fd-admin-speedboost' ); ?></option>
 					</select>
 					<span class="wpasb-field-help">
 						<?php
 						if ( 'auto' === $proxy ) {
 							if ( ! empty( $settings['cf_seen'] ) ) {
-								esc_html_e( 'Cloudflare detected on your admin visits, so the visitor IP is read from CF-Connecting-IP.', 'wp-admin-speedboost' );
+								esc_html_e( 'Cloudflare detected on your admin visits, so the visitor IP is read from CF-Connecting-IP.', 'fd-admin-speedboost' );
 							} else {
-								esc_html_e( 'Cloudflare not detected, so the visitor IP is the connection address.', 'wp-admin-speedboost' );
+								esc_html_e( 'Cloudflare not detected, so the visitor IP is the connection address.', 'fd-admin-speedboost' );
 							}
 							echo ' ';
 						}
-						esc_html_e( 'CF-Connecting-IP is only read from Cloudflare addresses.', 'wp-admin-speedboost' );
+						esc_html_e( 'CF-Connecting-IP is only read from Cloudflare addresses.', 'fd-admin-speedboost' );
 						?>
 					</span>
 					<?php if ( 'remote' === $proxy && $via_cf ) : ?>
 						<span class="wpasb-field-warning">
 							<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-							<span><?php esc_html_e( 'This site is behind Cloudflare. With this setting every visitor counts as a Cloudflare address, so one attacker can lock everyone out. Choose Automatic or Cloudflare.', 'wp-admin-speedboost' ); ?></span>
+							<span><?php esc_html_e( 'This site is behind Cloudflare. With this setting every visitor counts as a Cloudflare address, so one attacker can lock everyone out. Choose Automatic or Cloudflare.', 'fd-admin-speedboost' ); ?></span>
+						</span>
+					<?php elseif ( $proxied ) : ?>
+						<span class="wpasb-field-warning">
+							<?php echo $this->icon( 'warn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+							<span><?php esc_html_e( 'Your connection reaches PHP from a private address, which usually means a proxy on the server. Every visitor may then share one IP, so one attacker can lock everyone out. Ask your host to pass the real visitor IP as REMOTE_ADDR before you use the limiter.', 'fd-admin-speedboost' ); ?></span>
 						</span>
 					<?php endif; ?>
 				</p>
@@ -1106,7 +1144,7 @@ class WPASB_Settings_Page {
 				<?php
 				printf(
 					/* translators: %s: wp-config.php constant */
-					esc_html__( 'Locked out? Add %s to wp-config.php to switch every security module off.', 'wp-admin-speedboost' ),
+					esc_html__( 'Locked out? Add %s to wp-config.php to switch every security module off.', 'fd-admin-speedboost' ),
 					'<code>' . esc_html( "define( 'WPASB_SECURITY_SAFE_MODE', true );" ) . '</code>'
 				);
 				?>
@@ -1124,9 +1162,9 @@ class WPASB_Settings_Page {
 			<?php
 			$this->render_option_check(
 				'author_archives',
-				__( 'Also return a 404 for author archives to logged-out visitors', 'wp-admin-speedboost' ),
+				__( 'Also return a 404 for author archives to logged-out visitors', 'fd-admin-speedboost' ),
 				! empty( $settings['author_archives'] ),
-				__( 'Author archive URLs contain the author slug, which is often the login name. Leave this off if your theme links to author pages.', 'wp-admin-speedboost' )
+				__( 'Author archive URLs contain the author slug, which is often the login name. Leave this off if your theme links to author pages.', 'fd-admin-speedboost' )
 			);
 			?>
 		</div>
@@ -1142,9 +1180,9 @@ class WPASB_Settings_Page {
 			<?php
 			$this->render_option_check(
 				'hsts',
-				__( 'Send Strict-Transport-Security (HSTS) over HTTPS', 'wp-admin-speedboost' ),
+				__( 'Send Strict-Transport-Security (HSTS) over HTTPS', 'fd-admin-speedboost' ),
 				! empty( $settings['hsts'] ),
-				__( 'Browsers will then refuse plain HTTP for this domain for a year. Turn on only when the whole site works on HTTPS.', 'wp-admin-speedboost' )
+				__( 'Browsers will then refuse plain HTTP for this domain for a year. Turn on only when the whole site works on HTTPS.', 'fd-admin-speedboost' )
 			);
 			?>
 		</div>
@@ -1162,22 +1200,22 @@ class WPASB_Settings_Page {
 
 		$rows = [
 			[
-				'label' => __( 'OPcache', 'wp-admin-speedboost' ),
+				'label' => __( 'OPcache', 'fd-admin-speedboost' ),
 				'state' => $available ? ( $opc_on ? 'on' : 'off' ) : 'unknown',
 			],
 			[
-				'label' => __( 'Cached scripts', 'wp-admin-speedboost' ),
+				'label' => __( 'Cached scripts', 'fd-admin-speedboost' ),
 				'state' => null === $num_cached ? 'unknown' : 'value',
 				'value' => null === $num_cached ? '' : number_format_i18n( $num_cached ),
 			],
 			[
-				'label' => __( 'JIT', 'wp-admin-speedboost' ),
+				'label' => __( 'JIT', 'fd-admin-speedboost' ),
 				'state' => $available ? ( $jit_on ? 'on' : 'off' ) : 'unknown',
 			],
 		];
 		?>
 		<div class="wpasb-panel wpasb-runtime-card">
-			<h3 class="wpasb-panel-title"><?php esc_html_e( 'PHP runtime', 'wp-admin-speedboost' ); ?></h3>
+			<h3 class="wpasb-panel-title"><?php esc_html_e( 'PHP runtime', 'fd-admin-speedboost' ); ?></h3>
 
 			<dl class="wpasb-runtime-list">
 				<?php foreach ( $rows as $row ) : ?>
@@ -1189,12 +1227,12 @@ class WPASB_Settings_Page {
 								echo esc_html( $row['value'] );
 							} elseif ( 'on' === $row['state'] ) {
 								echo $this->icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput
-								esc_html_e( 'Active', 'wp-admin-speedboost' );
+								esc_html_e( 'Active', 'fd-admin-speedboost' );
 							} elseif ( 'off' === $row['state'] ) {
 								echo $this->icon( 'circle' ); // phpcs:ignore WordPress.Security.EscapeOutput
-								esc_html_e( 'Inactive', 'wp-admin-speedboost' );
+								esc_html_e( 'Inactive', 'fd-admin-speedboost' );
 							} else {
-								esc_html_e( 'Unavailable', 'wp-admin-speedboost' );
+								esc_html_e( 'Unavailable', 'fd-admin-speedboost' );
 							}
 							?>
 						</dd>
@@ -1202,14 +1240,14 @@ class WPASB_Settings_Page {
 				<?php endforeach; ?>
 			</dl>
 
-			<p class="wpasb-runtime-footnote"><?php esc_html_e( 'Reported by this server when the page loaded.', 'wp-admin-speedboost' ); ?></p>
+			<p class="wpasb-runtime-footnote"><?php esc_html_e( 'Reported by this server when the page loaded.', 'fd-admin-speedboost' ); ?></p>
 
 			<?php if ( ! $opc_on || ! $jit_on ) : ?>
 				<p class="wpasb-panel-desc">
 					<?php
 					printf(
 						/* translators: %s: php.ini filename */
-						esc_html__( 'Ask your host to add this to %s:', 'wp-admin-speedboost' ),
+						esc_html__( 'Ask your host to add this to %s:', 'fd-admin-speedboost' ),
 						'<code>php.ini</code>'
 					);
 					?>
@@ -1218,7 +1256,7 @@ class WPASB_Settings_Page {
 					<span class="wpasb-code-filename">php.ini</span>
 					<button type="button" class="wpasb-btn wpasb-btn--quiet wpasb-copy" data-copy-target="wpasb-php-code">
 						<?php echo $this->icon( 'copy' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-						<span class="wpasb-copy-label"><?php esc_html_e( 'Copy code', 'wp-admin-speedboost' ); ?></span>
+						<span class="wpasb-copy-label"><?php esc_html_e( 'Copy code', 'fd-admin-speedboost' ); ?></span>
 					</button>
 				</div>
 				<pre class="wpasb-code" id="wpasb-php-code"><?php echo esc_html(

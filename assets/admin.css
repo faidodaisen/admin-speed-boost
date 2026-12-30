@@ -1,8 +1,5 @@
 /**
- * WP Admin Speedboost — settings screen.
- *
- * A monochrome control panel: one neutral grey ramp, no chrome, no colour.
- * Meaning is carried by weight, spacing and border, never by hue.
+ * FD Admin Speedboost: settings screen.
  */
 
 /* --------------------------------------------------------------------
@@ -77,20 +74,17 @@
 }
 
 /*
- * Every paragraph on the page is reset to zero margin, which means any single
- * class that wants to add margin back — `.wpasb-cleanup-desc` and friends — has
- * to be written as `.wpasb-page .thing` (0,2,0) or it silently loses to this
- * rule (0,1,1). A lone class never wins, no matter where it sits in the file.
+ * Resets every paragraph on the page. To give one a margin, write the
+ * selector as `.wpasb-page .thing`: a single class has lower specificity
+ * than this rule.
  */
 .wpasb-page p {
 	margin: 0;
 }
 
 /*
- * Must outrank `.wpasb-cleanup-announcement` and every other class that sets
- * `display` on a status paragraph, or the visually hidden live regions render
- * as stray 1px-tall lines — and, worse, push the dark cleanup band ~19px below
- * its neighbours' left edge on the page.
+ * Needs higher specificity than classes that set `display`, or the hidden
+ * live regions show up as thin lines.
  */
 .wpasb-page .screen-reader-text {
 	position: absolute;
@@ -353,9 +347,8 @@
 }
 
 /*
- * The icon is a flex child, not an absolutely positioned overlay: WordPress
- * ships its own padding for input[type="search"], and any padding it wins
- * would slide the text back under an overlaid icon.
+ * The icon is a flex child because WordPress sets its own padding on search
+ * inputs, which would slide the text under an overlaid icon.
  */
 .wpasb-search-control {
 	display: flex;
@@ -441,10 +434,7 @@
 	margin-left: 6px;
 }
 
-/*
- * The bulk toggle sits beside the search box, so it matches that control's
- * height exactly — a shorter ghost button reads as misaligned next to it.
- */
+/* Same height as the search box beside it. */
 .wpasb-page .wpasb-toggle-all {
 	flex: none;
 	display: inline-flex;
@@ -472,13 +462,7 @@
 	outline-offset: 2px;
 }
 
-/* --------------------------------------------------------------------
- * Compact module list
- *
- * One row per module inside a single bordered list. Group names are plain
- * labels between rows, not boxes, so related modules stay together without
- * adding a heading block and its margins to the scroll length.
- * ------------------------------------------------------------------ */
+/* Module list: one row per module, group names as plain labels. */
 .wpasb-module-list {
 	margin-top: 16px;
 	border: 1px solid var(--wpasb-line);
@@ -527,15 +511,12 @@
 	display: none;
 }
 
-/* Pending edits are marked by a left rule, not a colour. */
+/* Unsaved change. */
 .wpasb-module-row.is-changed {
 	box-shadow: inset 3px 0 0 0 var(--wpasb-ink);
 }
 
-/*
- * Name and description share one line and truncate rather than wrap, so a
- * long description can never make one row taller than the rest.
- */
+/* Long descriptions are cut off so every row has the same height. */
 .wpasb-row-text {
 	display: flex;
 	align-items: baseline;
@@ -564,7 +545,6 @@
 	color: var(--wpasb-ink-2);
 }
 
-/* A dot, not a word: the toggle already states on or off. */
 .wpasb-row-state {
 	flex: none;
 	width: 8px;
@@ -711,11 +691,8 @@
 }
 
 /*
- * Grid items default to min-width:auto, so a long "https://site.com/" prefix
- * would keep these columns at their content width and squeeze the actual
- * input down to a few unusable pixels — the narrower the admin column, the
- * worse it gets. Give the columns a real floor: below ~320px each, the fields
- * drop one per row and the input keeps the full card width.
+ * Without a minimum width, a long https://site.com/ prefix squeezes the
+ * input. Below about 320px each, the fields stack.
  */
 .wpasb-field {
 	min-width: 0;
@@ -760,7 +737,7 @@
 	text-overflow: ellipsis;
 }
 
-/* The typed value is the point of the field: never let the prefix starve it. */
+/* The prefix shrinks before the input does. */
 .wpasb-url-field input[type="text"] {
 	flex: 1 1 auto;
 	min-width: 8ch;
@@ -926,10 +903,8 @@
 	flex-wrap: wrap;
 	gap: 16px;
 	/*
-	 * The bar is invisible until the form is dirty, and it must not spend any
-	 * space until then: visibility alone still collapses to its own height plus
-	 * this margin, which left a phantom 120px gap between the module list and
-	 * Database cleanup.
+	 * Takes no space until something changes. `visibility` alone would leave
+	 * a gap above Database cleanup.
 	 */
 	display: none;
 	padding: 16px 20px;
@@ -993,9 +968,8 @@
 }
 
 /*
- * The page-level heading reset (.wpasb-page h2) outranks a lone class, which
- * would repaint every heading on the dark cleanup surface back to near-black.
- * Re-assert the inverted colours at matching specificity.
+ * Matches the specificity of `.wpasb-page h2`, which would turn these
+ * headings black.
  */
 .wpasb-page .wpasb-cleanup-title,
 .wpasb-page .wpasb-cleanup-review-title,
@@ -1004,11 +978,7 @@
 	color: #FFFFFF;
 }
 
-/*
- * Scoped to .wpasb-page deliberately: the page-wide `.wpasb-page p` reset
- * outranks a lone class, so this spacing was being dropped and the two lines
- * touched. Match its specificity instead of fighting it.
- */
+/* Matches the specificity of the `.wpasb-page p` reset. */
 .wpasb-page .wpasb-cleanup-desc {
 	margin-top: 10px;
 	margin-bottom: 8px;
@@ -1046,9 +1016,8 @@
 }
 
 /*
- * A layout `display` on a class beats the UA's `[hidden] { display: none }`,
- * which would leave every JS-toggled panel permanently visible. One global
- * override keeps the hidden attribute authoritative across the whole page.
+ * `display` on a class beats the browser rule for `[hidden]`, so hidden
+ * panels need this.
  */
 .wpasb-page [hidden] {
 	display: none !important;
@@ -1449,7 +1418,7 @@
 	transition: width .4s ease;
 }
 
-/* A slow sheen so the bar reads as alive while the server works. */
+/* Moving highlight while the server works. */
 .wpasb-progress-fill::after {
 	content: "";
 	position: absolute;
@@ -1602,7 +1571,7 @@
 	opacity: 0;
 }
 
-/* warn / failed: outlined, never the success disc */
+/* Failed or partly done. */
 .wpasb-step.is-warn .wpasb-step-icon,
 .wpasb-step.is-failed .wpasb-step-icon {
 	border-color: #FFFFFF;
@@ -1634,8 +1603,10 @@
 	font-size: 12px;
 }
 
-/* Confetti: the one place colour is allowed on this page. Lives on <body>,
-   outside .wpasb-page, so it needs its own layer above the admin bar. */
+/*
+ * Confetti. It sits on <body>, so it needs its own layer above the admin
+ * bar.
+ */
 .wpasb-confetti {
 	position: fixed;
 	inset: 0;
@@ -1703,14 +1674,13 @@
 	font-size: 15px;
 }
 
-/* Outcome is spelled out in text; the mark is a redundant cue only. */
 .wpasb-cleanup-result-icon::before {
 	font-size: 14px;
 	font-weight: 700;
 }
 
 .wpasb-cleanup-result--success .wpasb-cleanup-result-icon::before {
-	content: "✓";
+	content: "\2713";
 }
 
 .wpasb-cleanup-result--error .wpasb-cleanup-result-icon::before {
@@ -1730,7 +1700,7 @@
 
 .wpasb-cleanup-result-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	grid-template-columns: repeat(4, 1fr);
 	gap: 1px;
 	margin: 20px 0 0;
 	border: 1px solid var(--wpasb-dark-line);
@@ -1746,6 +1716,12 @@
 
 .wpasb-cleanup-result-item--full {
 	grid-column: 1 / -1;
+}
+
+@media screen and (max-width: 900px) {
+	.wpasb-cleanup-result-grid {
+		grid-template-columns: repeat(2, 1fr);
+	}
 }
 
 .wpasb-cleanup-result-label {
@@ -1782,8 +1758,7 @@
 
 .wpasb-server-grid {
 	display: grid;
-	/* min() keeps the track from demanding 380px on a 360px viewport, which
-	   is what pushed the whole page into horizontal scroll on phones. */
+	/* min() stops a 380px column from overflowing small phones. */
 	grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
 	gap: 16px;
 	margin-top: 16px;

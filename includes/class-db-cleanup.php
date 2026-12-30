@@ -18,7 +18,12 @@
  * at scan time (highest revision ID, highest meta_id, the scan timestamp), and
  * every step only touches rows at or below it. A revision saved or a transient
  * that expires between the scan and the click is therefore left alone.
+ *
+ * @package FD_Admin_Speedboost
  */
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- counting and deleting leftover rows has no WordPress API, and cached results would show rows that are already gone.
+// phpcs:disable WordPress.Security.NonceVerification -- every endpoint calls guard() first, which checks the nonce and the capability.
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -42,6 +47,12 @@ class WPASB_DB_Cleanup {
 	const PREVIEW_ROWS = 8;
 	const PAGE_ROWS    = 50;
 
+	/**
+	 * Autosaves are stored as revisions. One can hold text its author has not
+	 * saved yet, so they are never counted, listed or deleted.
+	 */
+	const AUTOSAVE_LIKE = '%-autosave-v1';
+
 	public function __construct() {
 		foreach ( [ 'scan', 'list', 'start', 'step', 'finish' ] as $op ) {
 			add_action( 'wp_ajax_wpasb_cleanup_' . $op, [ $this, 'ajax_' . $op ] );
@@ -58,7 +69,7 @@ class WPASB_DB_Cleanup {
 		try {
 			$scan = $this->scan();
 		} catch ( Throwable $e ) {
-			$this->fail( __( 'The scan could not finish. Nothing was deleted.', 'wp-admin-speedboost' ) );
+			$this->fail( __( 'The scan could not finish. Nothing was deleted.', 'fd-admin-speedboost' ) );
 		}
 
 		wp_send_json_success( $scan );
@@ -74,7 +85,7 @@ class WPASB_DB_Cleanup {
 			$offset = isset( $_POST['offset'] ) ? absint( wp_unslash( $_POST['offset'] ) ) : 0;
 			$rows   = $this->rows( $key, $cutoff, $offset, self::PAGE_ROWS + 1 );
 		} catch ( Throwable $e ) {
-			$this->fail( __( 'The records could not be loaded.', 'wp-admin-speedboost' ) );
+			$this->fail( __( 'The records could not be loaded.', 'fd-admin-speedboost' ) );
 		}
 
 		wp_send_json_success(
@@ -90,7 +101,7 @@ class WPASB_DB_Cleanup {
 
 		if ( get_transient( self::LOCK_TRANSIENT ) ) {
 			$this->fail(
-				__( 'A cleanup is already running on this site. Wait for it to finish before starting another. If the other window was closed, this clears by itself within five minutes.', 'wp-admin-speedboost' ),
+				__( 'A cleanup is already running on this site. Wait for it to finish before starting another. If the other window was closed, this clears by itself within five minutes.', 'fd-admin-speedboost' ),
 				409
 			);
 		}
@@ -108,11 +119,12 @@ class WPASB_DB_Cleanup {
 		$key    = $this->requested_key();
 		$cutoff = isset( $_POST['cutoff'] ) ? absint( wp_unslash( $_POST['cutoff'] ) ) : 0;
 		$index  = isset( $_POST['index'] ) ? absint( wp_unslash( $_POST['index'] ) ) : 0;
+		$left   = isset( $_POST['left'] ) ? absint( wp_unslash( $_POST['left'] ) ) : 0;
 
 		try {
-			$result = $this->run_step( $key, $cutoff, $index );
+			$result = $this->run_step( $key, $cutoff, $index, $left );
 		} catch ( Throwable $e ) {
-			$this->fail( __( 'This step stopped before it finished. Steps that already finished are not rolled back.', 'wp-admin-speedboost' ) );
+			$this->fail( __( 'This step stopped before it finished. Steps that already finished are not rolled back.', 'fd-admin-speedboost' ) );
 		}
 
 		wp_send_json_success( $result );
@@ -131,11 +143,11 @@ class WPASB_DB_Cleanup {
 
 	private function guard() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			$this->fail( __( 'You need administrator permission to run this cleanup.', 'wp-admin-speedboost' ), 403 );
+			$this->fail( __( 'You need administrator permission to run this cleanup.', 'fd-admin-speedboost' ), 403 );
 		}
 
 		if ( ! check_ajax_referer( 'wpasb_cleanup', 'nonce', false ) ) {
-			$this->fail( __( 'This page has been open too long. Save any unsaved settings, then reload the page and try again.', 'wp-admin-speedboost' ), 403 );
+			$this->fail( __( 'This page has been open too long. Save any unsaved settings, then reload the page and try again.', 'fd-admin-speedboost' ), 403 );
 		}
 	}
 
@@ -158,7 +170,7 @@ class WPASB_DB_Cleanup {
 		$stored = get_transient( self::LOCK_TRANSIENT );
 
 		if ( ! is_string( $stored ) || '' === $sent || ! hash_equals( $stored, $sent ) ) {
-			$this->fail( __( 'The cleanup session ended. Scan again to start a new one.', 'wp-admin-speedboost' ), 409 );
+			$this->fail( __( 'The cleanup session ended. Scan again to start a new one.', 'fd-admin-speedboost' ), 409 );
 		}
 
 		set_transient( self::LOCK_TRANSIENT, $stored, self::LOCK_TTL );
@@ -168,7 +180,7 @@ class WPASB_DB_Cleanup {
 		$key = isset( $_POST['category'] ) ? sanitize_key( wp_unslash( $_POST['category'] ) ) : '';
 
 		if ( ! array_key_exists( $key, $this->categories() ) ) {
-			$this->fail( __( 'Unknown cleanup category.', 'wp-admin-speedboost' ), 400 );
+			$this->fail( __( 'Unknown cleanup category.', 'fd-admin-speedboost' ), 400 );
 		}
 
 		return $key;
@@ -181,24 +193,24 @@ class WPASB_DB_Cleanup {
 	private function categories() {
 		return [
 			'revisions'          => [
-				'label'       => __( 'Post revisions', 'wp-admin-speedboost' ),
-				'description' => __( 'Older saved versions of posts and pages. The live content of each post is not touched.', 'wp-admin-speedboost' ),
+				'label'       => __( 'Post revisions', 'fd-admin-speedboost' ),
+				'description' => __( 'Older saved versions of posts and pages. The live content of each post is not touched.', 'fd-admin-speedboost' ),
 			],
 			'transients'         => [
-				'label'       => __( 'Expired transients', 'wp-admin-speedboost' ),
-				'description' => __( 'Temporary cached values that have already expired. Transients that are still valid are kept.', 'wp-admin-speedboost' ),
+				'label'       => __( 'Expired transients', 'fd-admin-speedboost' ),
+				'description' => __( 'Temporary cached values that have already expired. Transients that are still valid are kept.', 'fd-admin-speedboost' ),
 			],
 			'orphan_postmeta'    => [
-				'label'       => __( 'Orphaned post meta', 'wp-admin-speedboost' ),
-				'description' => __( 'Custom-field rows left behind by posts that no longer exist.', 'wp-admin-speedboost' ),
+				'label'       => __( 'Orphaned post meta', 'fd-admin-speedboost' ),
+				'description' => __( 'Custom-field rows left behind by posts that no longer exist.', 'fd-admin-speedboost' ),
 			],
 			'orphan_commentmeta' => [
-				'label'       => __( 'Orphaned comment meta', 'wp-admin-speedboost' ),
-				'description' => __( 'Metadata rows left behind by comments that no longer exist.', 'wp-admin-speedboost' ),
+				'label'       => __( 'Orphaned comment meta', 'fd-admin-speedboost' ),
+				'description' => __( 'Metadata rows left behind by comments that no longer exist.', 'fd-admin-speedboost' ),
 			],
 			'tables'             => [
-				'label'       => __( 'Table optimisation', 'wp-admin-speedboost' ),
-				'description' => __( 'Reclaims unused space in MyISAM tables.', 'wp-admin-speedboost' ),
+				'label'       => __( 'Table optimisation', 'fd-admin-speedboost' ),
+				'description' => __( 'Reclaims unused space in MyISAM tables.', 'fd-admin-speedboost' ),
 			],
 		];
 	}
@@ -257,7 +269,7 @@ class WPASB_DB_Cleanup {
 			'size'           => $this->size_label( $bytes ),
 			'skipped_innodb' => $skipped,
 			'note'           => $skipped
-				? __( 'InnoDB tables were skipped on purpose: InnoDB reclaims space by itself and OPTIMIZE would rebuild and lock them.', 'wp-admin-speedboost' )
+				? __( 'InnoDB tables were skipped. InnoDB reuses its free space, and OPTIMIZE would rebuild and lock them.', 'fd-admin-speedboost' )
 				: '',
 		];
 	}
@@ -270,7 +282,7 @@ class WPASB_DB_Cleanup {
 
 		switch ( $key ) {
 			case 'revisions':
-				return (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts} WHERE post_type = 'revision'" );
+				return (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(ID) FROM {$wpdb->posts} WHERE post_type = 'revision' AND post_name NOT LIKE %s", self::AUTOSAVE_LIKE ) );
 			case 'transients':
 				return time();
 			case 'orphan_postmeta':
@@ -299,7 +311,8 @@ class WPASB_DB_Cleanup {
 						"SELECT COUNT(*) AS n,
 						        SUM( IFNULL( LENGTH( post_content ), 0 ) + IFNULL( LENGTH( post_title ), 0 ) + IFNULL( LENGTH( post_excerpt ), 0 ) ) AS b
 						 FROM {$wpdb->posts}
-						 WHERE post_type = 'revision' AND ID <= %d",
+						 WHERE post_type = 'revision' AND post_name NOT LIKE %s AND ID <= %d",
+						self::AUTOSAVE_LIKE,
 						$cutoff
 					)
 				);
@@ -308,7 +321,7 @@ class WPASB_DB_Cleanup {
 				break;
 
 			case 'transients':
-				$count = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM (' . $this->expired_transients_sql( $cutoff ) . ') AS t' );
+				$count = $this->count_expired_transients( $cutoff );
 				break;
 
 			case 'orphan_postmeta':
@@ -387,9 +400,10 @@ class WPASB_DB_Cleanup {
 						        ( IFNULL( LENGTH( r.post_content ), 0 ) + IFNULL( LENGTH( r.post_title ), 0 ) + IFNULL( LENGTH( r.post_excerpt ), 0 ) ) AS bytes
 						 FROM {$wpdb->posts} r
 						 LEFT JOIN {$wpdb->posts} p ON p.ID = r.post_parent
-						 WHERE r.post_type = 'revision' AND r.ID <= %d
+						 WHERE r.post_type = 'revision' AND r.post_name NOT LIKE %s AND r.ID <= %d
 						 ORDER BY r.ID DESC
 						 LIMIT %d OFFSET %d",
+						self::AUTOSAVE_LIKE,
 						$cutoff,
 						$limit,
 						$offset
@@ -398,9 +412,9 @@ class WPASB_DB_Cleanup {
 
 				foreach ( (array) $found as $r ) {
 					if ( null === $r->parent_title ) {
-						$title = __( '(parent post no longer exists)', 'wp-admin-speedboost' );
+						$title = __( '(parent post no longer exists)', 'fd-admin-speedboost' );
 					} elseif ( '' === trim( $r->parent_title ) ) {
-						$title = __( '(no title)', 'wp-admin-speedboost' );
+						$title = __( '(no title)', 'fd-admin-speedboost' );
 					} else {
 						$title = wp_strip_all_tags( $r->parent_title );
 					}
@@ -408,7 +422,7 @@ class WPASB_DB_Cleanup {
 					$rows[] = [
 						'title'  => $title,
 						/* translators: 1: revision ID, 2: date and time */
-						'detail' => sprintf( __( 'Revision #%1$d · %2$s', 'wp-admin-speedboost' ), (int) $r->ID, substr( (string) $r->post_date, 0, 16 ) ),
+						'detail' => sprintf( __( 'Revision #%1$d, %2$s', 'fd-admin-speedboost' ), (int) $r->ID, substr( (string) $r->post_date, 0, 16 ) ),
 						'extra'  => $this->size_label( (int) $r->bytes ),
 						'tag'    => '',
 					];
@@ -416,19 +430,15 @@ class WPASB_DB_Cleanup {
 				break;
 
 			case 'transients':
-				$found = $wpdb->get_results(
-					'SELECT name, expires, origin FROM (' . $this->expired_transients_sql( $cutoff ) . ") AS t
-					 ORDER BY CAST( expires AS UNSIGNED ) ASC, name ASC
-					 LIMIT {$limit} OFFSET {$offset}"
-				);
+				$found = $this->expired_transients( $cutoff, $limit, $offset );
 
 				foreach ( (array) $found as $r ) {
 					$rows[] = [
 						'title'  => $this->transient_key( $r->name ),
 						/* translators: %s: how long ago the transient expired, e.g. "3 days" */
-						'detail' => sprintf( __( 'Expired %s ago', 'wp-admin-speedboost' ), human_time_diff( (int) $r->expires, time() ) ),
+						'detail' => sprintf( __( 'Expired %s ago', 'fd-admin-speedboost' ), human_time_diff( (int) $r->expires, time() ) ),
 						'extra'  => '',
-						'tag'    => $this->is_site_transient( $r->name ) ? __( 'Network-wide', 'wp-admin-speedboost' ) : '',
+						'tag'    => $this->is_site_transient( $r->name ) ? __( 'Network-wide', 'fd-admin-speedboost' ) : '',
 					];
 				}
 				break;
@@ -453,7 +463,7 @@ class WPASB_DB_Cleanup {
 					$rows[] = [
 						'title'  => (string) $r->meta_key,
 						/* translators: 1: meta row ID, 2: ID of the post that is gone */
-						'detail' => sprintf( __( 'Meta #%1$d · belonged to post #%2$d, which no longer exists', 'wp-admin-speedboost' ), (int) $r->meta_id, (int) $r->post_id ),
+						'detail' => sprintf( __( 'Meta #%1$d, belonged to post #%2$d, which no longer exists', 'fd-admin-speedboost' ), (int) $r->meta_id, (int) $r->post_id ),
 						'extra'  => $this->size_label( (int) $r->bytes ),
 						'tag'    => '',
 					];
@@ -480,7 +490,7 @@ class WPASB_DB_Cleanup {
 					$rows[] = [
 						'title'  => (string) $r->meta_key,
 						/* translators: 1: meta row ID, 2: ID of the comment that is gone */
-						'detail' => sprintf( __( 'Meta #%1$d · belonged to comment #%2$d, which no longer exists', 'wp-admin-speedboost' ), (int) $r->meta_id, (int) $r->comment_id ),
+						'detail' => sprintf( __( 'Meta #%1$d, belonged to comment #%2$d, which no longer exists', 'fd-admin-speedboost' ), (int) $r->meta_id, (int) $r->comment_id ),
 						'extra'  => $this->size_label( (int) $r->bytes ),
 						'tag'    => '',
 					];
@@ -491,17 +501,17 @@ class WPASB_DB_Cleanup {
 				// A handful of tables, always listed in full with the skipped ones
 				// included, so "why was wp_posts not touched?" is answered on screen.
 				foreach ( $this->table_status() as $t ) {
-					$engine = '' !== $t['engine'] ? $t['engine'] : __( 'unknown engine', 'wp-admin-speedboost' );
+					$engine = '' !== $t['engine'] ? $t['engine'] : __( 'unknown engine', 'fd-admin-speedboost' );
 
 					$rows[] = [
 						'title'  => $t['name'],
 						'detail' => $t['skipped']
 							/* translators: %s: storage engine, e.g. InnoDB */
-							? sprintf( __( '%s · skipped, reclaims space by itself', 'wp-admin-speedboost' ), $engine )
+							? sprintf( __( '%s, skipped, reclaims space by itself', 'fd-admin-speedboost' ), $engine )
 							/* translators: %s: storage engine, e.g. MyISAM */
-							: sprintf( __( '%s · will be optimised', 'wp-admin-speedboost' ), $engine ),
+							: sprintf( __( '%s, will be optimised', 'fd-admin-speedboost' ), $engine ),
 						'extra'  => $t['skipped'] ? '' : $this->size_label( $t['free'] ),
-						'tag'    => $t['skipped'] ? __( 'Skipped', 'wp-admin-speedboost' ) : '',
+						'tag'    => $t['skipped'] ? __( 'Skipped', 'fd-admin-speedboost' ) : '',
 					];
 				}
 				$rows = array_slice( $rows, $offset, $limit );
@@ -516,44 +526,97 @@ class WPASB_DB_Cleanup {
 	 * ---------------------------------------------------------------- */
 
 	/**
-	 * One SELECT (name, expires, origin) over every expired transient timeout
-	 * row: the options table, plus the network sitemeta table on multisite.
-	 * Only rows that expired before $cutoff are included. Live ones never are.
+	 * The cutoff comes back from the browser. Never let it reach past now, or a
+	 * crafted value would sweep transients that are still valid.
 	 */
-	private function expired_transients_sql( $cutoff ) {
+	private static function safe_cutoff( $cutoff ) {
+		return min( (int) $cutoff, time() );
+	}
+
+	/**
+	 * Expired transient timeout rows (name, expires, origin), oldest first: the
+	 * options table, plus the network sitemeta table on multisite. Network
+	 * transients belong to the whole network, so a single site's administrator
+	 * never gets them.
+	 */
+	private function expired_transients( $cutoff, $limit, $offset ) {
 		global $wpdb;
 
-		// The cutoff comes back from the browser. Never let it reach past now,
-		// or a crafted value would sweep transients that are still valid.
-		$cutoff = min( (int) $cutoff, time() );
+		$cutoff = self::safe_cutoff( $cutoff );
+		$own    = $wpdb->esc_like( '_transient_timeout_' ) . '%';
+		$site   = $wpdb->esc_like( '_site_transient_timeout_' ) . '%';
 
-		$sql = $wpdb->prepare(
-			"SELECT option_name AS name, option_value AS expires, 'options' AS origin
-			 FROM {$wpdb->options}
-			 WHERE ( option_name LIKE %s OR option_name LIKE %s )
-			   AND option_value < %d",
-			$wpdb->esc_like( '_transient_timeout_' ) . '%',
-			$wpdb->esc_like( '_site_transient_timeout_' ) . '%',
-			(int) $cutoff
-		);
-
-		// Network transients belong to the whole network. A single site's
-		// administrator (manage_options on one site) must not delete them.
 		if ( is_multisite() && self::can_touch_network() ) {
-			$sql .= $wpdb->prepare(
-				" UNION ALL
-				 SELECT meta_key AS name, meta_value AS expires, 'network' AS origin
-				 FROM {$wpdb->sitemeta}
-				 WHERE meta_key LIKE %s
-				   AND meta_value < %d
-				   AND site_id = %d",
-				$wpdb->esc_like( '_site_transient_timeout_' ) . '%',
-				(int) $cutoff,
-				get_current_network_id()
+			return (array) $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT name, expires, origin FROM (
+						SELECT option_name AS name, option_value AS expires, 'options' AS origin
+						FROM {$wpdb->options}
+						WHERE ( option_name LIKE %s OR option_name LIKE %s ) AND option_value < %d
+						UNION ALL
+						SELECT meta_key AS name, meta_value AS expires, 'network' AS origin
+						FROM {$wpdb->sitemeta}
+						WHERE meta_key LIKE %s AND meta_value < %d AND site_id = %d
+					) AS t
+					ORDER BY CAST( expires AS UNSIGNED ) ASC, name ASC
+					LIMIT %d OFFSET %d",
+					$own,
+					$site,
+					$cutoff,
+					$site,
+					$cutoff,
+					get_current_network_id(),
+					$limit,
+					$offset
+				)
 			);
 		}
 
-		return $sql;
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT option_name AS name, option_value AS expires, 'options' AS origin
+				 FROM {$wpdb->options}
+				 WHERE ( option_name LIKE %s OR option_name LIKE %s ) AND option_value < %d
+				 ORDER BY CAST( option_value AS UNSIGNED ) ASC, option_name ASC
+				 LIMIT %d OFFSET %d",
+				$own,
+				$site,
+				$cutoff,
+				$limit,
+				$offset
+			)
+		);
+	}
+
+	private function count_expired_transients( $cutoff ) {
+		global $wpdb;
+
+		$cutoff = self::safe_cutoff( $cutoff );
+		$site   = $wpdb->esc_like( '_site_transient_timeout_' ) . '%';
+
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->options}
+				 WHERE ( option_name LIKE %s OR option_name LIKE %s ) AND option_value < %d",
+				$wpdb->esc_like( '_transient_timeout_' ) . '%',
+				$site,
+				$cutoff
+			)
+		);
+
+		if ( is_multisite() && self::can_touch_network() ) {
+			$count += (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->sitemeta}
+					 WHERE meta_key LIKE %s AND meta_value < %d AND site_id = %d",
+					$site,
+					$cutoff,
+					get_current_network_id()
+				)
+			);
+		}
+
+		return $count;
 	}
 
 	private function is_site_transient( $option_name ) {
@@ -650,11 +713,20 @@ class WPASB_DB_Cleanup {
 	/**
 	 * Runs one batch for one category.
 	 *
+	 * Counting what is left scans the whole table, which on a large site costs
+	 * far more than the delete. While full batches keep coming the count from
+	 * the previous step is reduced instead; the table is counted again only once
+	 * a batch comes back short.
+	 *
+	 * @param string $key    Category.
+	 * @param int    $cutoff Snapshot boundary from the scan.
+	 * @param int    $index  Table index, for the tables category.
+	 * @param int    $left   Records left before this batch, 0 when unknown.
 	 * @return array processed (this batch), remaining (still to do), stalled
 	 *               (true when nothing could be removed but rows remain, so the
 	 *               browser stops instead of looping forever).
 	 */
-	private function run_step( $key, $cutoff, $index ) {
+	private function run_step( $key, $cutoff, $index, $left = 0 ) {
 		if ( 'tables' === $key ) {
 			return $this->step_tables( $index );
 		}
@@ -668,7 +740,17 @@ class WPASB_DB_Cleanup {
 			];
 		}
 
-		$batch = (int) apply_filters( 'wpasb_cleanup_batch_size', 200 );
+		// Meta rows go in one DELETE; the others are removed through the
+		// WordPress API one by one, so their batches are smaller.
+		$is_meta = in_array( $key, [ 'orphan_postmeta', 'orphan_commentmeta' ], true );
+
+		/**
+		 * Rows deleted per request, 25 to 5000.
+		 *
+		 * @param int    $batch Batch size.
+		 * @param string $key   Cleanup category.
+		 */
+		$batch = (int) apply_filters( 'wpasb_cleanup_batch_size', $is_meta ? 2000 : 200, $key );
 		$batch = max( 25, min( 5000, $batch ) );
 
 		switch ( $key ) {
@@ -683,6 +765,14 @@ class WPASB_DB_Cleanup {
 				break;
 			default:
 				$processed = $this->delete_orphan_meta( 'comment', $cutoff, $batch );
+		}
+
+		if ( $left > 0 && $processed >= $batch ) {
+			return [
+				'processed' => $processed,
+				'remaining' => max( 1, $left - $processed ),
+				'stalled'   => false,
+			];
 		}
 
 		$measure   = $this->measure( $key, $cutoff );
@@ -704,7 +794,8 @@ class WPASB_DB_Cleanup {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'revision' AND ID <= %d ORDER BY ID ASC LIMIT %d",
+				"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'revision' AND post_name NOT LIKE %s AND ID <= %d ORDER BY ID ASC LIMIT %d",
+				self::AUTOSAVE_LIKE,
 				$cutoff,
 				$batch
 			)
@@ -731,13 +822,8 @@ class WPASB_DB_Cleanup {
 	 * and be counted again on every scan. The explicit delete below closes that.
 	 */
 	private function delete_transients( $cutoff, $batch ) {
-		global $wpdb;
-
-		$found = $wpdb->get_results(
-			'SELECT name, origin FROM (' . $this->expired_transients_sql( $cutoff ) . ') AS t ORDER BY name ASC LIMIT ' . (int) $batch
-		);
-
-		$done = 0;
+		$found = $this->expired_transients( $cutoff, $batch, 0 );
+		$done  = 0;
 
 		foreach ( (array) $found as $r ) {
 			$key = $this->transient_key( $r->name );
@@ -774,7 +860,7 @@ class WPASB_DB_Cleanup {
 		global $wpdb;
 
 		if ( 'post' === $type ) {
-			$ids   = $wpdb->get_col(
+			$ids = $wpdb->get_col(
 				$wpdb->prepare(
 					"SELECT pm.meta_id FROM {$wpdb->postmeta} pm
 					 LEFT JOIN {$wpdb->posts} p ON p.ID = pm.post_id
@@ -784,9 +870,8 @@ class WPASB_DB_Cleanup {
 					$batch
 				)
 			);
-			$table = $wpdb->postmeta;
 		} else {
-			$ids   = $wpdb->get_col(
+			$ids = $wpdb->get_col(
 				$wpdb->prepare(
 					"SELECT cm.meta_id FROM {$wpdb->commentmeta} cm
 					 LEFT JOIN {$wpdb->comments} c ON c.comment_ID = cm.comment_id
@@ -796,16 +881,19 @@ class WPASB_DB_Cleanup {
 					$batch
 				)
 			);
-			$table = $wpdb->commentmeta;
 		}
-
-		$ids = array_map( 'intval', $ids );
 
 		if ( ! $ids ) {
 			return 0;
 		}
 
-		$deleted = $wpdb->query( "DELETE FROM {$table} WHERE meta_id IN (" . implode( ',', $ids ) . ')' );
+		$table   = 'post' === $type ? $wpdb->postmeta : $wpdb->commentmeta;
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE meta_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')',
+				array_merge( [ $table ], array_map( 'intval', $ids ) )
+			)
+		);
 
 		return false === $deleted ? 0 : (int) $deleted;
 	}
@@ -834,7 +922,7 @@ class WPASB_DB_Cleanup {
 		}
 
 		$table = $eligible[ $index ]['name'];
-		$res   = $wpdb->query( "OPTIMIZE TABLE `{$table}`" );
+		$res   = $wpdb->query( $wpdb->prepare( 'OPTIMIZE TABLE %i', $table ) );
 
 		return [
 			'processed' => false === $res ? 0 : 1,

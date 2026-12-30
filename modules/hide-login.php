@@ -6,7 +6,7 @@
  * file can be included more than once (each Module_Loader instance re-includes
  * it), and redeclaring a function there would be fatal.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'hide-login',
 	'name'        => 'Hide Login URL',
-	'description' => 'Move wp-login.php to a custom slug and send logged-out visitors hitting wp-admin or wp-login.php to a 404. Set the slug in the Login URL field below. Bookmark the new URL before you save.',
+	'description' => 'Open the login form on an address you choose. wp-login.php answers 404, and logged-out visitors to wp-admin are sent to the redirect path. Bookmark the new address before you sign out.',
 	'default'     => false,
 	'init'        => 'wpasb_hide_login_init',
 ];

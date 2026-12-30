@@ -51,6 +51,7 @@ function wp_create_nonce( $a ) { return 'nonce'; }
 function wp_get_attachment_image_url( $id, $size ) { return false; }
 function number_format_i18n( $n ) { return number_format( (float) $n ); }
 function add_action() {}
+function do_action( $tag ) { if ( 'wpasb_settings_header' === $tag ) { WPASB_Updater::render_status_panel(); } }
 function add_options_page() { return 'settings_page_wp-admin-speedboost'; }
 function add_menu_page() { return 'toplevel_page_wp-admin-speedboost'; }
 function add_submenu_page() { return 'toplevel_page_wp-admin-speedboost'; }
@@ -68,12 +69,17 @@ function get_site_option( $n, $d = false ) { return $d; }
 function apply_filters( $tag, $value ) { return $value; }
 $_SERVER['REMOTE_ADDR'] = '203.0.113.9';
 
+class WPASB_Plugin {
+	public static function first_active( $files ) { return ''; }
+	public static function plugin_name( $file ) { return $file; }
+}
 class WPASB_Hide_Login {
 	const OPT_SLUG     = 'wpasb_login_slug';
 	const OPT_REDIRECT = 'wpasb_login_redirect';
 	public static function default_slug() { return 'control'; }
 	public static function default_redirect() { return '404'; }
-	public static function forbidden_slugs() { return [ 'wp-admin' ]; }
+	public static function url_prefix() { return 'https://example.test/'; }
+	public static function suggested_slug() { return 'login-test'; }
 }
 
 class WPASB_Custom_Login {

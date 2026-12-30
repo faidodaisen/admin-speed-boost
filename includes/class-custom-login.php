@@ -1,17 +1,14 @@
 <?php
 /**
- * Custom Login engine.
+ * Custom Login Page.
  *
- * Restyles wp-login.php into a split-screen layout: the login form sits in a
- * left column, a splash image fills the right. The site logo replaces the
- * default WordPress logo, and the form is restyled Laravel-style. No markup is
- * injected into wp-login.php; everything is done with enqueued CSS plus a small
- * inline block that carries the splash and logo URLs.
+ * Puts the login form in a left column, with the site logo above it, and an
+ * image on the right. It only adds CSS: a stylesheet plus an inline block with
+ * the image URL.
  *
- * Helper functions live here (not in the module file) because a module file can
- * be included more than once, and redeclaring a function there would be fatal.
+ * Functions live here because a module file can be included more than once.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -29,7 +26,6 @@ class WPASB_Custom_Login {
 		add_filter( 'login_headertext', [ $this, 'header_text' ] );
 		add_filter( 'login_body_class', [ $this, 'body_class' ] );
 		add_filter( 'login_message', [ $this, 'branding' ] );
-		add_action( 'login_footer', [ $this, 'credit' ] );
 
 		// The centered language switcher sits under the form and clashes with the
 		// split-screen layout. Hide it. Admins can still switch UI language under
@@ -42,7 +38,12 @@ class WPASB_Custom_Login {
 	 * the chosen attachment has been deleted.
 	 */
 	public static function default_splash_url() {
-		return WPASB_URL . 'assets/login/splash-default.jpg';
+		/**
+		 * URL of the splash image used until one is chosen.
+		 *
+		 * @param string $url Image URL.
+		 */
+		return (string) apply_filters( 'wpasb_default_splash_url', WPASB_URL . 'assets/login/splash-default.svg' );
 	}
 
 	public function splash_url() {
@@ -136,8 +137,7 @@ class WPASB_Custom_Login {
 	}
 
 	/**
-	 * Heading copy for the current login action. Each names the task and what to
-	 * do next, so the form is never the first thing the eye has to interpret.
+	 * Heading for the current login screen.
 	 *
 	 * @return array{title:string, sub:string}|null
 	 */
@@ -148,63 +148,33 @@ class WPASB_Custom_Login {
 			case 'lostpassword':
 			case 'retrievepassword':
 				return [
-					'title' => __( 'Reset your password', 'wp-admin-speedboost' ),
-					'sub'   => __( 'Enter your username or email and we will send you a reset link.', 'wp-admin-speedboost' ),
+					'title' => __( 'Reset your password', 'fd-admin-speedboost' ),
+					'sub'   => __( 'Enter your username or email and we will send you a reset link.', 'fd-admin-speedboost' ),
 				];
 
 			case 'rp':
 			case 'resetpass':
 				return [
-					'title' => __( 'Choose a new password', 'wp-admin-speedboost' ),
-					'sub'   => __( 'Pick something strong you have not used on this site before.', 'wp-admin-speedboost' ),
+					'title' => __( 'Choose a new password', 'fd-admin-speedboost' ),
+					'sub'   => __( 'Pick a strong password you have not used here before.', 'fd-admin-speedboost' ),
 				];
 
 			case 'register':
 				return [
-					'title' => __( 'Create your account', 'wp-admin-speedboost' ),
-					'sub'   => __( 'Register to get access to this site.', 'wp-admin-speedboost' ),
+					'title' => __( 'Create your account', 'fd-admin-speedboost' ),
+					'sub'   => __( 'Register to get access to this site.', 'fd-admin-speedboost' ),
 				];
 
 			case 'login':
 				return [
-					'title' => __( 'Welcome back', 'wp-admin-speedboost' ),
-					'sub'   => __( 'Sign in to continue to your dashboard.', 'wp-admin-speedboost' ),
+					'title' => __( 'Welcome back', 'fd-admin-speedboost' ),
+					'sub'   => __( 'Sign in to continue to your dashboard.', 'fd-admin-speedboost' ),
 				];
 		}
 
 		// Any other action (postpass, confirmaction, logout interstitials) keeps
 		// the lockup but skips a heading that might not describe what is shown.
 		return null;
-	}
-
-	/**
-	 * Small plugin credit pinned to the bottom-right corner, over the splash.
-	 *
-	 * Filterable so a site owner can change or remove it without editing the
-	 * plugin. Returning an empty string from the filter prints nothing.
-	 */
-	public function credit() {
-		$version = defined( 'WPASB_VERSION' ) ? WPASB_VERSION : '';
-		$parts   = explode( '.', $version );
-		$short   = count( $parts ) >= 2 ? $parts[0] . '.' . $parts[1] : $version;
-
-		$text = sprintf(
-			/* translators: %s: plugin version, for example 1.5 */
-			__( 'Admin Speedboost v%s', 'wp-admin-speedboost' ),
-			$short
-		);
-
-		/** Filter the login footer credit. Return an empty string to hide it. */
-		$text = apply_filters( 'wpasb_login_credit', $text, $version );
-
-		if ( ! is_string( $text ) || '' === trim( $text ) ) {
-			return;
-		}
-
-		printf(
-			'<div class="wpasb-credit">%s</div>',
-			esc_html( $text )
-		);
 	}
 
 	public function body_class( $classes ) {
@@ -216,18 +186,11 @@ class WPASB_Custom_Login {
 	}
 
 	public function enqueue() {
-		// Version by file mtime, not the plugin version. During active theming the
-		// plugin version does not change between edits, so a plain WPASB_VERSION
-		// would let the browser serve a stale stylesheet. mtime busts the cache on
-		// every real edit and stays stable in production.
-		$css_path = WPASB_DIR . 'assets/login/login.css';
-		$ver      = file_exists( $css_path ) ? (string) filemtime( $css_path ) : WPASB_VERSION;
-
 		wp_enqueue_style(
 			'wpasb-login',
 			WPASB_URL . 'assets/login/login.css',
 			[ 'login' ],
-			$ver
+			WPASB_VERSION
 		);
 
 		$splash = $this->css_url( $this->splash_url() );
@@ -240,13 +203,9 @@ class WPASB_Custom_Login {
 	}
 
 	/**
-	 * Make a URL safe to drop inside a single-quoted CSS url('...') value.
-	 *
-	 * esc_url_raw sanitises the URL for storage/HTTP but does not encode the
-	 * quote, paren, or backslash characters that could otherwise break out of
-	 * the CSS string context. The sources here are admin-controlled (a Media
-	 * Library attachment or the theme logo), so this is defense-in-depth rather
-	 * than a fix for a known injection, but it costs nothing.
+	 * Makes a URL safe inside a single-quoted CSS url(). esc_url_raw() leaves
+	 * quotes, parentheses and backslashes as they are, and those could end the
+	 * string early.
 	 */
 	private function css_url( $url ) {
 		$url = esc_url_raw( (string) $url );

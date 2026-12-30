@@ -151,7 +151,7 @@ asb_check( 'orphan commentmeta counted', asb_cat( $scan, 'orphan_commentmeta' )[
 $rev = asb_cat( $scan, 'revisions' );
 asb_check( 'preview is capped at PREVIEW_ROWS', count( $rev['rows'] ) === WPASB_DB_Cleanup::PREVIEW_ROWS && $rev['has_more'] );
 asb_check( 'revision row names the parent post (tags stripped)', false !== strpos( $rev['rows'][0]['title'], 'Seed post' ) && false === strpos( $rev['rows'][0]['title'], '<b>' ) );
-asb_check( 'revision cutoff is the highest revision ID', $rev['cutoff'] === (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts} WHERE post_type='revision'" ) );
+asb_check( 'revision cutoff is the highest revision ID', $rev['cutoff'] === (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts} WHERE post_type='revision' AND post_name NOT LIKE '%-autosave-v1'" ) );
 asb_check( 'revision size reported', $rev['bytes'] > 0 && '' !== $rev['size'] );
 asb_check( 'tables listed in full', count( asb_cat( $scan, 'tables' )['rows'] ) === 11 );
 
@@ -168,7 +168,7 @@ wp_set_current_user( 1 );
 wp_delete_user( $sub );
 
 asb_check( 'step without a session token is refused', empty( asb_ajax( 'step', [ 'category' => 'revisions', 'cutoff' => $rev['cutoff'] ] )['success'] ) );
-asb_check( 'nothing was deleted by the refused step', (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type='revision'" ) === $base['revisions'] + $seed_revisions );
+asb_check( 'nothing was deleted by the refused step', (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type='revision' AND post_name NOT LIKE '%-autosave-v1'" ) === $base['revisions'] + $seed_revisions );
 
 // ------------------------------------------------------------------ run
 $start = asb_ajax( 'start' );

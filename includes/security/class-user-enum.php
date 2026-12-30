@@ -1,6 +1,6 @@
 <?php
 /**
- * Block User Enumeration (S2).
+ * Block User Enumeration.
  *
  * Closes the usual ways a logged-out visitor learns usernames:
  * ?author=N, the users sitemap, author fields in oEmbed responses, and login
@@ -11,7 +11,7 @@
  * Every callback returns at once unless the request is the one it targets, so
  * ordinary page views run no extra query.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -90,7 +90,7 @@ class WPASB_User_Enum {
 			'incorrect_password',
 			sprintf(
 				/* translators: %s: lost password URL */
-				__( '<strong>Error:</strong> The username, email address or password you entered is incorrect. <a href="%s">Lost your password?</a>', 'wp-admin-speedboost' ),
+				__( '<strong>Error:</strong> The username, email address or password you entered is incorrect. <a href="%s">Lost your password?</a>', 'fd-admin-speedboost' ),
 				esc_url( wp_lostpassword_url() )
 			)
 		);

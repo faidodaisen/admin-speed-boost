@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'imagick-nag-silence',
 	'name'        => 'Silence Imagick Site Health Nag',
-	'description' => 'Remove the "Imagick not installed" recommendation from Site Health when GD is available. GD ships with PHP and handles every core image operation.',
-	'default'     => true,
+	'description' => 'Remove the "Imagick not installed" advice from Site Health when GD is available. WordPress can do all its image work with GD.',
+	'default'     => false,
 	'init'        => function () {
 		add_filter( 'site_status_test_php_modules', function ( $modules ) {
 			if ( ! is_array( $modules ) ) {

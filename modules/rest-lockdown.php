@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'rest-lockdown',
 	'name'        => 'REST API User Lockdown',
-	'description' => 'Block /wp-json/wp/v2/users for unauthenticated requests. Stops user enumeration via the REST API without breaking logged-in editors or authenticated integrations.',
-	'default'     => true,
+	'description' => 'Refuse /wp-json/wp/v2/users to visitors who are not logged in, so bots cannot list your usernames there. Logged-in users and apps that sign in still get it.',
+	'default'     => false,
 	'init'        => function () {
 		/**
 		 * Enforced at dispatch, not at route registration.
@@ -48,7 +48,7 @@ return [
 
 			return new WP_Error(
 				'rest_user_cannot_view',
-				__( 'Sorry, you are not allowed to list users.', 'wp-admin-speedboost' ),
+				__( 'Sorry, you are not allowed to list users.', 'fd-admin-speedboost' ),
 				[ 'status' => rest_authorization_required_code() ]
 			);
 		}, 10, 3 );
@@ -58,7 +58,7 @@ return [
 		add_filter( 'rest_prepare_user', function ( $response ) {
 			return is_user_logged_in() ? $response : new WP_Error(
 				'rest_user_cannot_view',
-				__( 'Sorry, you are not allowed to list users.', 'wp-admin-speedboost' ),
+				__( 'Sorry, you are not allowed to list users.', 'fd-admin-speedboost' ),
 				[ 'status' => rest_authorization_required_code() ]
 			);
 		}, 10, 1 );

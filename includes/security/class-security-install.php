@@ -4,10 +4,10 @@
  *
  * Loaded only when wpasb_db_version differs from WPASB_DB_VERSION (once per
  * site after an install or update), on activation, and when the Modules
- * screen is saved. Updates through the GitHub updater do not fire activation
- * hooks, which is why the version check exists at all.
+ * screen is saved. Plugin updates do not fire activation hooks, which is why
+ * the version check exists at all.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,6 +24,7 @@ class WPASB_Security_Install {
 	 * autoloaded option, no query.
 	 */
 	public static function upgrade() {
+		self::freeze_module_switches();
 		self::create_table();
 
 		// Settings row exists from the start, autoloaded, so reading it on
@@ -32,39 +33,47 @@ class WPASB_Security_Install {
 			add_option( WPASB_Security::OPTION, WPASB_Security::defaults(), '', 'yes' );
 		}
 
-		self::migrate_updater_storage();
+		self::autoload_module_switches();
 		self::migrate_proxy_mode();
 
 		update_option( WPASB_Security::DB_OPTION, WPASB_DB_VERSION, true );
 	}
 
 	/**
-	 * Perf fixes. The fork override option was read on every admin page and,
-	 * because it never existed, cost a query each time. Store it (empty,
-	 * autoloaded) so the read comes from the autoload cache. The old
-	 * transient cache was not autoloaded either; its replacement is an
-	 * autoloaded option, so the transient goes.
+	 * Schema 3 switched nine modules off by default for new installs. A site
+	 * that already ran the plugin keeps what it had: any of those switches it
+	 * never saved explicitly is written down as on.
 	 */
-	private static function migrate_updater_storage() {
-		$source = get_option( 'wpasb_update_source', null );
+	private static function freeze_module_switches() {
+		$saved    = get_option( WPASB_OPTION, null );
+		$existing = is_array( $saved )
+			|| false !== get_option( WPASB_Security::DB_OPTION )
+			|| false !== get_option( '_transient_wpasb_update_check' );
 
-		if ( null === $source ) {
-			add_option( 'wpasb_update_source', [], '', 'yes' );
-		} elseif ( function_exists( 'wp_set_option_autoload' ) ) {
-			wp_set_option_autoload( 'wpasb_update_source', true );
+		if ( ! $existing || (int) get_option( WPASB_Security::DB_OPTION ) >= 3 ) {
+			return;
 		}
 
-		delete_transient( 'wpasb_update_check' );
+		$was_on = array_fill_keys(
+			[ 'admin-bar-prune', 'classic-editor', 'dashboard-widgets', 'disable-xmlrpc', 'imagick-nag-silence', 'jquery-migrate', 'rest-lockdown', 'site-health-prune', 'vendor-notices-hide' ],
+			true
+		);
 
-		// Activation used to add the module switches with autoload off, so
-		// sites activated that way paid a query on every request to read them.
+		update_option( WPASB_OPTION, ( is_array( $saved ) ? $saved : [] ) + $was_on, true );
+	}
+
+	/**
+	 * The switches are read on every request. Without autoload each read
+	 * would cost a query.
+	 */
+	private static function autoload_module_switches() {
 		if ( function_exists( 'wp_set_option_autoload' ) && false !== get_option( WPASB_OPTION, false ) ) {
 			wp_set_option_autoload( WPASB_OPTION, true );
 		}
 	}
 
 	/**
-	 * 1.11.0 defaulted to 'remote', which behind Cloudflare counts every
+	 * Schema 1 defaulted to 'remote', which behind Cloudflare counts every
 	 * visitor as a Cloudflare address. Sites still on that default move to
 	 * 'auto'; it behaves exactly like 'remote' until an administrator's
 	 * request shows the site is behind Cloudflare. Runs once, on the first
@@ -113,7 +122,9 @@ class WPASB_Security_Install {
 
 		if ( ! self::table_exists() ) {
 			// The limiter fails open without its table; say why once.
-			error_log( 'WP Admin Speedboost & Security: could not create table ' . $table . ': ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'FD Admin Speedboost: could not create table ' . $table . ': ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			}
 			return false;
 		}
 

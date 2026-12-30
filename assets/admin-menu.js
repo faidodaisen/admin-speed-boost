@@ -439,7 +439,7 @@
 			packLayout();
 			if ( saveBtn ) {
 				saveBtn.setAttribute( 'aria-busy', 'true' );
-				saveBtn.textContent = t( 'saving', 'Saving…' );
+				saveBtn.textContent = t( 'saving', 'Saving...' );
 			}
 		} );
 

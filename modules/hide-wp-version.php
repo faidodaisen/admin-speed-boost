@@ -6,7 +6,7 @@
  * module is on. A module file can be included more than once (each
  * Module_Loader instance re-includes it), so it declares nothing itself.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

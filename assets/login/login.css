@@ -1,24 +1,17 @@
 /**
- * Custom Login Page styles.
- *
- * Split-screen layout: a 35vw form column on the left, a 65vw splash image on
- * the right (painted by body::before, image URL injected inline per-request).
- *
- * The left column is the whole design. It runs on a 4px spacing scale, a single
- * ink ramp derived from one slate hue, and one accent used only where the eye
- * must land. Browser surfaces (selection, caret, scrollbar, focus ring) are
- * themed from the same palette rather than left at the UA default.
+ * Custom login page. The form is in a column on the left; the image on the
+ * right is painted by body::before.
  */
 
 .wpasb-custom-login {
-	/* Ink ramp: one hue, four stops. Everything grey descends from this. */
+	/* Greys. */
 	--wpasb-ink: #16181d;
 	--wpasb-ink-2: #3f444f;
 	--wpasb-ink-3: #6b7280;
 	--wpasb-line: #e3e5ea;
 	--wpasb-line-strong: #c9ccd4;
 
-	/* Accent. Used for the primary action, focus, and active links only. */
+	/* Accent: button, focus ring and active links. */
 	--wpasb-accent: #1b1d23;
 	--wpasb-accent-hover: #000000;
 	--wpasb-ring: rgba(22, 24, 29, 0.14);
@@ -35,7 +28,7 @@
 	color: var(--wpasb-ink-2);
 }
 
-/* Browser surfaces. These ship with UA defaults that belong to no design. */
+/* Text selection, caret and scrollbar. */
 .wpasb-custom-login ::selection {
 	background: var(--wpasb-ink);
 	color: #ffffff;
@@ -77,8 +70,7 @@
 	z-index: 0;
 }
 
-/* A directional scrim: heaviest at the seam so the white column has an edge to
-   sit against, clearing entirely by mid-image so the photo stays the subject. */
+/* Darkens the edge of the image next to the form. */
 .wpasb-custom-login::after {
 	content: "";
 	position: fixed;
@@ -93,9 +85,10 @@
 
 /* -------------------------------------------------------- the left column */
 
-/* The column owns the full 35% band so it meets the splash seam with no dead
-   white strip. The form itself is capped for readability and centered inside
-   that band, which keeps the measure short on very wide screens. */
+/*
+ * The column fills the whole 35%. The form inside has a maximum width and is
+ * centred.
+ */
 .wpasb-custom-login #login {
 	position: relative;
 	z-index: 2;
@@ -112,7 +105,7 @@
 	background: #ffffff;
 }
 
-/* Everything inside the column shares one measure. */
+/* Same width for everything in the column. */
 .wpasb-custom-login #login > * {
 	width: 100%;
 	max-width: 380px;
@@ -132,8 +125,7 @@
 	margin: 0 0 40px;
 }
 
-/* A fixed frame around the logo. Any aspect ratio, any background, and a bare
-   square logo still reads as a deliberate mark rather than a loose image. */
+/* Fixed frame, so logos of any shape line up. */
 .wpasb-custom-login .wpasb-brand-mark {
 	flex: 0 0 auto;
 	display: flex;
@@ -163,8 +155,7 @@
 	min-width: 0;
 }
 
-/* The site title is a label here, not a headline. The task heading below is the
-   headline, so this stays small, tight, and clamped to two lines. */
+/* Site title, two lines at most. */
 .wpasb-custom-login .wpasb-brand-title {
 	font-size: 13px;
 	font-weight: 600;
@@ -325,9 +316,7 @@
 	font-size: 20px;
 }
 
-/* Remember-me row. Sits tight to the button it qualifies.
-   wp-core-ui floats the checkbox and zeroes label margins, so the row is rebuilt
-   as a flex line rather than relying on the inherited float. */
+/* Remember me. Core floats this checkbox, so the row is rebuilt with flex. */
 .wpasb-custom-login .forgetmenot {
 	display: flex;
 	align-items: center;
@@ -374,7 +363,7 @@
 	outline: 2px solid transparent;
 }
 
-/* Primary action. The one solid mass on the page, so the eye lands here. */
+/* Log in button. */
 .wpasb-custom-login .submit {
 	margin: 0;
 	padding: 0;
@@ -462,7 +451,7 @@
 	color: var(--wpasb-ink-2);
 }
 
-/* Secondary navigation. Quiet, but reachable and clearly interactive. */
+/* Links under the form. */
 .wpasb-custom-login #nav,
 .wpasb-custom-login #backtoblog {
 	margin: 0;
@@ -532,25 +521,6 @@
 	color: var(--wpasb-ink-3);
 }
 
-/* ------------------------------------------------------------- credit */
-
-/* Plugin credit over the splash. Sits in the bottom-right corner, quiet enough
-   to ignore but legible on any photograph thanks to the text shadow. */
-.wpasb-custom-login .wpasb-credit {
-	position: fixed;
-	right: 20px;
-	bottom: 16px;
-	z-index: 3;
-	font-size: 11px;
-	font-weight: 500;
-	line-height: 1.4;
-	letter-spacing: 0.01em;
-	color: rgba(255, 255, 255, 0.72);
-	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-	pointer-events: none;
-	user-select: none;
-}
-
 /* ------------------------------------------------- reduced motion + print */
 @media (prefers-reduced-motion: reduce) {
 	.wpasb-custom-login * {
@@ -561,8 +531,7 @@
 
 /* --------------------------------------------------------------- mobile */
 
-/* Below this width a 35/65 split starves the form, so the splash becomes a
-   banner and the column takes the full width. */
+/* On narrow screens the image becomes a banner above the form. */
 @media screen and (max-width: 860px) {
 	.wpasb-custom-login::before {
 		position: absolute;
@@ -597,16 +566,6 @@
 
 	.wpasb-custom-login .wpasb-head-title {
 		font-size: 26px;
-	}
-
-	/* The splash is only a banner here, so a fixed white credit would sit on
-	   white. Move it into the flow under the form and re-ink it. */
-	.wpasb-custom-login .wpasb-credit {
-		position: static;
-		margin: 28px 0 0;
-		text-align: left;
-		color: var(--wpasb-ink-3);
-		text-shadow: none;
 	}
 }
 

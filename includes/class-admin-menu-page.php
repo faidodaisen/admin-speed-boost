@@ -6,7 +6,7 @@
  * options.php + register_setting like the Modules screen, so there is no AJAX
  * endpoint and the no-JS path still works.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -39,8 +39,8 @@ class WPASB_Admin_Menu_Page {
 	public function add_page() {
 		$this->hook_suffix = add_submenu_page(
 			'wp-admin-speedboost',
-			__( 'Admin Menu Editor', 'wp-admin-speedboost' ),
-			__( 'Admin Menu', 'wp-admin-speedboost' ),
+			__( 'Admin Menu Editor', 'fd-admin-speedboost' ),
+			__( 'Admin Menu', 'fd-admin-speedboost' ),
 			'manage_options',
 			WPASB_Admin_Menu::PAGE_SLUG,
 			[ $this, 'render' ]
@@ -115,7 +115,7 @@ class WPASB_Admin_Menu_Page {
 			add_settings_error(
 				WPASB_Admin_Menu::OPT,
 				'wpasb_menu_truncated',
-				__( 'Nothing was saved: the server received only part of the form (PHP max_input_vars is too low for this menu). Reload the page and try again, or raise max_input_vars.', 'wp-admin-speedboost' ),
+				__( 'Nothing was saved: the server received only part of the form (PHP max_input_vars is too low for this menu). Reload the page and try again, or raise max_input_vars.', 'fd-admin-speedboost' ),
 				'error'
 			);
 			return $current;
@@ -364,17 +364,17 @@ class WPASB_Admin_Menu_Page {
 			[
 				'i18n' => [
 					/* translators: %d: number of hidden menu items */
-					'hiddenCount'   => __( '%d hidden', 'wp-admin-speedboost' ),
-					'saved'         => __( 'Saved configuration', 'wp-admin-speedboost' ),
-					'unsaved'       => __( 'Unsaved changes', 'wp-admin-speedboost' ),
+					'hiddenCount'   => __( '%d hidden', 'fd-admin-speedboost' ),
+					'saved'         => __( 'Saved configuration', 'fd-admin-speedboost' ),
+					'unsaved'       => __( 'Unsaved changes', 'fd-admin-speedboost' ),
 					/* translators: %1$d: matching items, %2$d: total items */
-					'searchStatus'  => __( 'Showing %1$d of %2$d menu items.', 'wp-admin-speedboost' ),
-					'saving'        => __( 'Saving…', 'wp-admin-speedboost' ),
-					'showSubmenu'   => __( 'Show submenu', 'wp-admin-speedboost' ),
-					'hideSubmenu'   => __( 'Hide submenu', 'wp-admin-speedboost' ),
+					'searchStatus'  => __( 'Showing %1$d of %2$d menu items.', 'fd-admin-speedboost' ),
+					'saving'        => __( 'Saving...', 'fd-admin-speedboost' ),
+					'showSubmenu'   => __( 'Show submenu', 'fd-admin-speedboost' ),
+					'hideSubmenu'   => __( 'Hide submenu', 'fd-admin-speedboost' ),
 					/* translators: 1: menu item label, 2: new position, 3: number of positions */
-					'moved'         => __( '%1$s moved to position %2$d of %3$d.', 'wp-admin-speedboost' ),
-					'orderReset'    => __( 'Original order restored. Save to keep it.', 'wp-admin-speedboost' ),
+					'moved'         => __( '%1$s moved to position %2$d of %3$d.', 'fd-admin-speedboost' ),
+					'orderReset'    => __( 'Original order restored. Save to keep it.', 'fd-admin-speedboost' ),
 				],
 				'style' => WPASB_Admin_Sidebar::get_settings(),
 			]
@@ -603,7 +603,7 @@ class WPASB_Admin_Menu_Page {
 				<?php
 				printf(
 					/* translators: %s: menu item label */
-					esc_html__( 'Show %s', 'wp-admin-speedboost' ),
+					esc_html__( 'Show %s', 'fd-admin-speedboost' ),
 					esc_html( $label )
 				);
 				?>
@@ -641,7 +641,7 @@ class WPASB_Admin_Menu_Page {
 				<?php
 				printf(
 					/* translators: %s: menu item label */
-					esc_html__( 'Move %s', 'wp-admin-speedboost' ),
+					esc_html__( 'Move %s', 'fd-admin-speedboost' ),
 					esc_html( $label )
 				);
 				?>
@@ -671,7 +671,7 @@ class WPASB_Admin_Menu_Page {
 			<?php
 			printf(
 				/* translators: %s: original menu item label */
-				esc_html__( 'Label for %s', 'wp-admin-speedboost' ),
+				esc_html__( 'Label for %s', 'fd-admin-speedboost' ),
 				esc_html( $label )
 			);
 			?>
@@ -689,7 +689,7 @@ class WPASB_Admin_Menu_Page {
 			<?php
 			printf(
 				/* translators: %s: original menu item label */
-				esc_html__( 'Was: %s', 'wp-admin-speedboost' ),
+				esc_html__( 'Was: %s', 'fd-admin-speedboost' ),
 				esc_html( $label )
 			);
 			?>
@@ -704,22 +704,22 @@ class WPASB_Admin_Menu_Page {
 	private function render_style( array $style ) {
 		$name   = WPASB_Admin_Sidebar::OPT;
 		$colors = [
-			'sidebar' => __( 'Sidebar', 'wp-admin-speedboost' ),
-			'submenu' => __( 'Submenu', 'wp-admin-speedboost' ),
-			'active'  => __( 'Active item', 'wp-admin-speedboost' ),
+			'sidebar' => __( 'Sidebar', 'fd-admin-speedboost' ),
+			'submenu' => __( 'Submenu', 'fd-admin-speedboost' ),
+			'active'  => __( 'Active item', 'fd-admin-speedboost' ),
 		];
 		$defaults = WPASB_Admin_Sidebar::defaults();
 		?>
 		<section class="wpasb-sidebar-style" id="wpasb-sidebar-style" aria-labelledby="wpasb-sidebar-style-title">
 			<input type="hidden" name="<?php echo esc_attr( $name ); ?>[present]" value="1">
 			<div class="wpasb-sidebar-style-head">
-				<h2 class="wpasb-section-title" id="wpasb-sidebar-style-title"><?php esc_html_e( 'Sidebar style', 'wp-admin-speedboost' ); ?></h2>
-				<p class="wpasb-section-desc"><?php esc_html_e( 'Changes show on the sidebar right away. Save to keep them. They apply to every user.', 'wp-admin-speedboost' ); ?></p>
+				<h2 class="wpasb-section-title" id="wpasb-sidebar-style-title"><?php esc_html_e( 'Sidebar style', 'fd-admin-speedboost' ); ?></h2>
+				<p class="wpasb-section-desc"><?php esc_html_e( 'Changes show on the sidebar right away. Save to keep them. They apply to every user.', 'fd-admin-speedboost' ); ?></p>
 			</div>
 
 			<div class="wpasb-sidebar-style-row">
 				<label class="wpasb-toggle" for="wpasb-sb-comfortable">
-					<span class="screen-reader-text"><?php esc_html_e( 'Comfortable sidebar', 'wp-admin-speedboost' ); ?></span>
+					<span class="screen-reader-text"><?php esc_html_e( 'Comfortable sidebar', 'fd-admin-speedboost' ); ?></span>
 					<input type="checkbox" id="wpasb-sb-comfortable" class="wpasb-module-input wpasb-style-input"
 						name="<?php echo esc_attr( $name ); ?>[comfortable]" value="1"
 						data-initial="<?php echo $style['comfortable'] ? '1' : '0'; ?>"
@@ -727,12 +727,12 @@ class WPASB_Admin_Menu_Page {
 					<span class="wpasb-toggle-slider" aria-hidden="true"></span>
 				</label>
 				<div class="wpasb-sidebar-style-text">
-					<p class="wpasb-sidebar-style-label"><?php esc_html_e( 'Comfortable sidebar', 'wp-admin-speedboost' ); ?></p>
+					<p class="wpasb-sidebar-style-label"><?php esc_html_e( 'Comfortable sidebar', 'fd-admin-speedboost' ); ?></p>
 					<p class="wpasb-sidebar-style-help">
 						<?php
 						printf(
 							/* translators: %d: sidebar width in pixels */
-							esc_html__( 'A wider sidebar (%dpx instead of 160px) with more room between items. Desktop screens only; the folded and mobile menus stay as they are.', 'wp-admin-speedboost' ),
+							esc_html__( 'A wider sidebar (%dpx instead of 160px) with more room between items. Desktop screens only; the folded and mobile menus stay as they are.', 'fd-admin-speedboost' ),
 							(int) WPASB_Admin_Sidebar::WIDTH
 						);
 						?>
@@ -742,7 +742,7 @@ class WPASB_Admin_Menu_Page {
 
 			<div class="wpasb-sidebar-style-row">
 				<label class="wpasb-toggle" for="wpasb-sb-brand">
-					<span class="screen-reader-text"><?php esc_html_e( 'Brand colours', 'wp-admin-speedboost' ); ?></span>
+					<span class="screen-reader-text"><?php esc_html_e( 'Brand colours', 'fd-admin-speedboost' ); ?></span>
 					<input type="checkbox" id="wpasb-sb-brand" class="wpasb-module-input wpasb-style-input"
 						name="<?php echo esc_attr( $name ); ?>[brand]" value="1"
 						data-initial="<?php echo $style['brand'] ? '1' : '0'; ?>"
@@ -751,8 +751,8 @@ class WPASB_Admin_Menu_Page {
 					<span class="wpasb-toggle-slider" aria-hidden="true"></span>
 				</label>
 				<div class="wpasb-sidebar-style-text">
-					<p class="wpasb-sidebar-style-label"><?php esc_html_e( 'Brand colours', 'wp-admin-speedboost' ); ?></p>
-					<p class="wpasb-sidebar-style-help"><?php esc_html_e( 'Your own colours for the sidebar, its submenus and the active item. Text colour is picked automatically so it stays readable.', 'wp-admin-speedboost' ); ?></p>
+					<p class="wpasb-sidebar-style-label"><?php esc_html_e( 'Brand colours', 'fd-admin-speedboost' ); ?></p>
+					<p class="wpasb-sidebar-style-help"><?php esc_html_e( 'Your own colours for the sidebar, its submenus and the active item. Text colour is picked automatically so it stays readable.', 'fd-admin-speedboost' ); ?></p>
 
 					<div class="wpasb-sb-colors" id="wpasb-sb-colors"<?php echo $style['brand'] ? '' : ' hidden'; ?>>
 						<?php foreach ( $colors as $key => $label ) : ?>
@@ -770,7 +770,7 @@ class WPASB_Admin_Menu_Page {
 								</span>
 							</div>
 						<?php endforeach; ?>
-						<button type="button" class="wpasb-btn wpasb-btn--ghost wpasb-sb-reset" id="wpasb-sb-reset"><?php esc_html_e( 'Reset to WordPress colours', 'wp-admin-speedboost' ); ?></button>
+						<button type="button" class="wpasb-btn wpasb-btn--ghost wpasb-sb-reset" id="wpasb-sb-reset"><?php esc_html_e( 'Reset to WordPress colours', 'fd-admin-speedboost' ); ?></button>
 					</div>
 				</div>
 			</div>
@@ -780,7 +780,7 @@ class WPASB_Admin_Menu_Page {
 
 	public function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'wp-admin-speedboost' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'fd-admin-speedboost' ) );
 		}
 
 		settings_errors();
@@ -802,20 +802,20 @@ class WPASB_Admin_Menu_Page {
 
 				<header class="wpasb-header">
 					<div class="wpasb-header-identity">
-						<h1 class="wpasb-header-title"><?php esc_html_e( 'Admin Menu', 'wp-admin-speedboost' ); ?></h1>
-						<p class="wpasb-header-subtitle"><?php esc_html_e( 'Hide, rename and reorder admin menu items.', 'wp-admin-speedboost' ); ?></p>
+						<h1 class="wpasb-header-title"><?php esc_html_e( 'Admin Menu', 'fd-admin-speedboost' ); ?></h1>
+						<p class="wpasb-header-subtitle"><?php esc_html_e( 'Hide, rename and reorder admin menu items.', 'fd-admin-speedboost' ); ?></p>
 					</div>
 					<div class="wpasb-header-summary">
 						<p class="wpasb-summary-count" id="wpasb-menu-count">
 							<?php
 							printf(
 								/* translators: %d: number of hidden menu items */
-								esc_html__( '%d hidden', 'wp-admin-speedboost' ),
+								esc_html__( '%d hidden', 'fd-admin-speedboost' ),
 								(int) $hidden_count
 							);
 							?>
 						</p>
-						<p class="wpasb-summary-state" id="wpasb-menu-state"><?php esc_html_e( 'Saved configuration', 'wp-admin-speedboost' ); ?></p>
+						<p class="wpasb-summary-state" id="wpasb-menu-state"><?php esc_html_e( 'Saved configuration', 'fd-admin-speedboost' ); ?></p>
 					</div>
 				</header>
 
@@ -828,16 +828,16 @@ class WPASB_Admin_Menu_Page {
 
 					<div class="wpasb-module-toolbar">
 						<div class="wpasb-module-toolbar-text">
-							<h2 class="wpasb-section-title"><?php esc_html_e( 'Menu items', 'wp-admin-speedboost' ); ?></h2>
-							<p class="wpasb-section-desc"><?php esc_html_e( 'Switch an item off to hide it and block its page. Hiding a top-level item also blocks everything under it. Click a label to rename it, and drag the handle to move an item.', 'wp-admin-speedboost' ); ?></p>
-							<p class="screen-reader-text" id="wpasb-menu-drag-help"><?php esc_html_e( 'Drag to move, or press the up and down arrow keys.', 'wp-admin-speedboost' ); ?></p>
+							<h2 class="wpasb-section-title"><?php esc_html_e( 'Menu items', 'fd-admin-speedboost' ); ?></h2>
+							<p class="wpasb-section-desc"><?php esc_html_e( 'Switch an item off to hide it and block its page. Hiding a top-level item also blocks everything under it. Click a label to rename it, and drag the handle to move an item.', 'fd-admin-speedboost' ); ?></p>
+							<p class="screen-reader-text" id="wpasb-menu-drag-help"><?php esc_html_e( 'Drag to move, or press the up and down arrow keys.', 'fd-admin-speedboost' ); ?></p>
 						</div>
 						<div class="wpasb-module-tools">
 							<div class="wpasb-search-control">
-								<label class="screen-reader-text" for="wpasb-menu-search"><?php esc_html_e( 'Find a menu item', 'wp-admin-speedboost' ); ?></label>
+								<label class="screen-reader-text" for="wpasb-menu-search"><?php esc_html_e( 'Find a menu item', 'fd-admin-speedboost' ); ?></label>
 								<svg class="wpasb-icon wpasb-icon--search" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.25" cy="7.25" r="4.5"/><path d="M10.6 10.6 13.5 13.5"/></svg>
 								<input type="search" id="wpasb-menu-search" class="wpasb-search-input" autocomplete="off"
-									placeholder="<?php esc_attr_e( 'Find a menu item…', 'wp-admin-speedboost' ); ?>">
+									placeholder="<?php esc_attr_e( 'Find a menu item...', 'fd-admin-speedboost' ); ?>">
 							</div>
 						</div>
 						<p class="wpasb-search-status screen-reader-text" id="wpasb-menu-search-status" role="status" aria-live="polite"></p>
@@ -849,19 +849,19 @@ class WPASB_Admin_Menu_Page {
 								name="<?php echo esc_attr( WPASB_Admin_Menu::OPT ); ?>[include_admin]" value="1"
 								data-initial="<?php echo $settings['include_admin'] ? '1' : '0'; ?>"
 								<?php checked( $settings['include_admin'] ); ?>>
-							<span><?php esc_html_e( 'Apply to administrators too', 'wp-admin-speedboost' ); ?></span>
+							<span><?php esc_html_e( 'Apply to administrators too', 'fd-admin-speedboost' ); ?></span>
 						</label>
 						<p class="wpasb-menu-scope-help">
-							<?php esc_html_e( 'Leave this off and administrators keep the full menu. Speedboost, Dashboard and Profile are never blocked. New labels and order apply to everyone.', 'wp-admin-speedboost' ); ?>
+							<?php esc_html_e( 'Leave this off and administrators keep the full menu. Speedboost, Dashboard and Profile are never blocked. New labels and order apply to everyone.', 'fd-admin-speedboost' ); ?>
 						</p>
 					</div>
 
 					<p class="wpasb-search-empty" id="wpasb-menu-search-empty" hidden>
-						<?php esc_html_e( 'No menu items match your search.', 'wp-admin-speedboost' ); ?>
+						<?php esc_html_e( 'No menu items match your search.', 'fd-admin-speedboost' ); ?>
 					</p>
 
 					<?php if ( ! $rows ) : ?>
-						<p class="wpasb-menu-empty"><?php esc_html_e( 'The admin menu could not be read on this request. Reload the page.', 'wp-admin-speedboost' ); ?></p>
+						<p class="wpasb-menu-empty"><?php esc_html_e( 'The admin menu could not be read on this request. Reload the page.', 'fd-admin-speedboost' ); ?></p>
 					<?php endif; ?>
 
 					<ul class="wpasb-menu-list" id="wpasb-menu-list" data-total="<?php echo esc_attr( $top_count ); ?>">
@@ -888,12 +888,12 @@ class WPASB_Admin_Menu_Page {
 										<?php $this->label_field( $item_index++, 'm:' . $row['slug'], $row['label'], $row['custom'], ! $row['missing'] ); ?>
 										<code class="wpasb-menu-slug"><?php echo esc_html( $row['slug'] ); ?></code>
 										<?php if ( $row['protected'] ) : ?>
-											<span class="wpasb-menu-badge" title="<?php esc_attr_e( 'Speedboost, Dashboard and Profile can never be hidden: they are how you get back in.', 'wp-admin-speedboost' ); ?>"><?php esc_html_e( 'Always shown', 'wp-admin-speedboost' ); ?></span>
+											<span class="wpasb-menu-badge" title="<?php esc_attr_e( 'Speedboost, Dashboard and Profile can never be hidden: they are how you get back in.', 'fd-admin-speedboost' ); ?>"><?php esc_html_e( 'Always shown', 'fd-admin-speedboost' ); ?></span>
 										<?php endif; ?>
 										<?php if ( $row['missing'] ) : ?>
-											<span class="wpasb-menu-badge"><?php esc_html_e( 'Not registered any more', 'wp-admin-speedboost' ); ?></span>
+											<span class="wpasb-menu-badge"><?php esc_html_e( 'Not registered any more', 'fd-admin-speedboost' ); ?></span>
 										<?php endif; ?>
-										<span class="wpasb-menu-warning" hidden><?php esc_html_e( 'Every submenu item is hidden. Hide the parent too?', 'wp-admin-speedboost' ); ?></span>
+										<span class="wpasb-menu-warning" hidden><?php esc_html_e( 'Every submenu item is hidden. Hide the parent too?', 'fd-admin-speedboost' ); ?></span>
 									</span>
 									<?php if ( $has_children ) : ?>
 										<button type="button" class="wpasb-menu-expand" aria-expanded="false" aria-controls="<?php echo esc_attr( $sub_id ); ?>">
@@ -903,7 +903,7 @@ class WPASB_Admin_Menu_Page {
 												<?php
 												printf(
 													/* translators: %s: menu item label */
-													esc_html__( 'Submenu of %s', 'wp-admin-speedboost' ),
+													esc_html__( 'Submenu of %s', 'fd-admin-speedboost' ),
 													esc_html( $row['label'] )
 												);
 												?>
@@ -925,12 +925,12 @@ class WPASB_Admin_Menu_Page {
 														<?php $this->label_field( $item_index++, 's:' . self::encode_child( $row['slug'], $child['slug'] ), $child['label'], $child['custom'], ! $child['missing'] ); ?>
 														<code class="wpasb-menu-slug"><?php echo esc_html( $child['slug'] ); ?></code>
 														<?php if ( $child['protected'] ) : ?>
-															<span class="wpasb-menu-badge"><?php esc_html_e( 'Always shown', 'wp-admin-speedboost' ); ?></span>
+															<span class="wpasb-menu-badge"><?php esc_html_e( 'Always shown', 'fd-admin-speedboost' ); ?></span>
 														<?php endif; ?>
 														<?php if ( $child['missing'] ) : ?>
-															<span class="wpasb-menu-badge"><?php esc_html_e( 'Not registered any more', 'wp-admin-speedboost' ); ?></span>
+															<span class="wpasb-menu-badge"><?php esc_html_e( 'Not registered any more', 'fd-admin-speedboost' ); ?></span>
 														<?php endif; ?>
-														<span class="wpasb-menu-follows"><?php esc_html_e( 'Hidden with parent', 'wp-admin-speedboost' ); ?></span>
+														<span class="wpasb-menu-follows"><?php esc_html_e( 'Hidden with parent', 'fd-admin-speedboost' ); ?></span>
 													</span>
 												</div>
 											</li>
@@ -942,7 +942,7 @@ class WPASB_Admin_Menu_Page {
 					</ul>
 
 					<div class="wpasb-menu-order-tools">
-						<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-menu-reset-order"<?php echo $has_order ? '' : ' hidden'; ?>><?php esc_html_e( 'Reset order', 'wp-admin-speedboost' ); ?></button>
+						<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-menu-reset-order"<?php echo $has_order ? '' : ' hidden'; ?>><?php esc_html_e( 'Reset order', 'fd-admin-speedboost' ); ?></button>
 						<p class="screen-reader-text" id="wpasb-menu-move-status" role="status" aria-live="polite"></p>
 					</div>
 
@@ -950,22 +950,22 @@ class WPASB_Admin_Menu_Page {
 						<?php
 						printf(
 							/* translators: %s: PHP constant definition */
-							esc_html__( 'This controls what the menu shows and which pages open. It is not a permission system: users keep their capabilities, so REST and AJAX requests still work. Locked yourself out? Add %s to wp-config.php.', 'wp-admin-speedboost' ),
+							esc_html__( 'This controls what the menu shows and which pages open. It is not a permission system: users keep their capabilities, so REST and AJAX requests still work. Locked yourself out? Add %s to wp-config.php.', 'fd-admin-speedboost' ),
 							'<code>' . esc_html( "define( 'WPASB_DISABLE_MENU_EDITOR', true );" ) . '</code>'
 						);
 						?>
 					</p>
 
 					<div class="wpasb-savebar" id="wpasb-menu-savebar" aria-hidden="true">
-						<p class="wpasb-savebar-status"><?php esc_html_e( 'Unsaved changes', 'wp-admin-speedboost' ); ?></p>
+						<p class="wpasb-savebar-status"><?php esc_html_e( 'Unsaved changes', 'fd-admin-speedboost' ); ?></p>
 						<div class="wpasb-savebar-actions">
-							<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-menu-discard"><?php esc_html_e( 'Discard changes', 'wp-admin-speedboost' ); ?></button>
-							<button type="submit" class="wpasb-btn wpasb-btn--primary" id="wpasb-menu-save"><?php esc_html_e( 'Save changes', 'wp-admin-speedboost' ); ?></button>
+							<button type="button" class="wpasb-btn wpasb-btn--ghost" id="wpasb-menu-discard"><?php esc_html_e( 'Discard changes', 'fd-admin-speedboost' ); ?></button>
+							<button type="submit" class="wpasb-btn wpasb-btn--primary" id="wpasb-menu-save"><?php esc_html_e( 'Save changes', 'fd-admin-speedboost' ); ?></button>
 						</div>
 					</div>
 
 					<noscript>
-						<p><button type="submit" class="wpasb-btn wpasb-btn--primary"><?php esc_html_e( 'Save changes', 'wp-admin-speedboost' ); ?></button></p>
+						<p><button type="submit" class="wpasb-btn wpasb-btn--primary"><?php esc_html_e( 'Save changes', 'fd-admin-speedboost' ); ?></button></p>
 					</noscript>
 					<?php // Must stay the last field: see sanitize(). ?>
 					<input type="hidden" name="<?php echo esc_attr( WPASB_Admin_Menu::OPT ); ?>[complete]" value="1">
@@ -976,7 +976,7 @@ class WPASB_Admin_Menu_Page {
 						<?php
 						printf(
 							/* translators: %s: link to the plugin author's website */
-							esc_html__( 'WP Admin Speedboost by %s', 'wp-admin-speedboost' ),
+							esc_html__( 'FD Admin Speedboost by %s', 'fd-admin-speedboost' ),
 							'<a href="https://fidodesign.net/" target="_blank" rel="noopener noreferrer">FidoDesign</a>'
 						);
 						?>

@@ -1,6 +1,6 @@
 <?php
 /**
- * Standalone harness for WPASB_Updater — no WordPress required.
+ * Standalone harness for WPASB_Updater: no WordPress required.
  *
  * Stubs the handful of WP functions the updater touches and feeds it a canned
  * GitHub /releases payload, so release selection, version comparison and the
@@ -24,6 +24,7 @@ $GLOBALS['wpasb_test'] = [
 ];
 
 function get_option( $k, $d = false ) { return $GLOBALS['wpasb_test']['options'][ $k ] ?? $d; }
+function add_option( $k, $v ) { $GLOBALS['wpasb_test']['options'][ $k ] = $v; return true; }
 function update_option( $k, $v, $autoload = null ) { $GLOBALS['wpasb_test']['options'][ $k ] = $v; $GLOBALS['wpasb_test']['autoload'][ $k ] = $autoload; return true; }
 function delete_option( $k ) { unset( $GLOBALS['wpasb_test']['options'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['wpasb_test']['transients'][ $k ] ?? false; }
@@ -59,7 +60,7 @@ function wp_remote_get( $url, $args = [] ) {
 function wp_remote_retrieve_response_code( $r ) { return $r['response']['code'] ?? 0; }
 function wp_remote_retrieve_body( $r ) { return $r['body'] ?? ''; }
 
-require_once __DIR__ . '/../includes/class-updater.php';
+require_once __DIR__ . '/../github/class-updater.php';
 
 // ---------------------------------------------------------------- helpers
 
@@ -73,7 +74,7 @@ function check( $label, $ok, $detail = '' ) {
 		echo "  PASS  $label\n";
 	} else {
 		$failed++;
-		echo "  FAIL  $label" . ( '' !== $detail ? " — $detail" : '' ) . "\n";
+		echo "  FAIL  $label" . ( '' !== $detail ? ": $detail" : '' ) . "\n";
 	}
 }
 

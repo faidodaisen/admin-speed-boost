@@ -24,23 +24,15 @@ class WPASB_Plugin {
 	}
 
 	private function __construct() {
-		// Loaded on init, not in the constructor. WP 6.7+ warns when a textdomain
-		// resolves before init, and plugins_loaded is too early.
-		add_action( 'init', [ $this, 'load_textdomain' ] );
-
 		// Once per version, not per request: the stored marker is autoloaded,
-		// so this comparison runs no query. Updates through the GitHub updater
-		// never fire the activation hook, so this is where they upgrade.
+		// so this comparison runs no query. Plugin updates never fire the
+		// activation hook, so this is where they upgrade.
 		if ( WPASB_DB_VERSION !== get_option( 'wpasb_db_version' ) ) {
 			self::upgrade();
 		}
 
 		$this->loader = new WPASB_Module_Loader();
 		$this->loader->load();
-
-		// Not inside is_admin(): WP also refreshes the update transient from
-		// wp-cron, which runs on front-end requests with no admin context.
-		WPASB_Updater::instance()->init();
 
 		// Saving the Modules screen (or `wp option update`) switches the
 		// limiter's prune event and table along with the module.
@@ -109,12 +101,49 @@ class WPASB_Plugin {
 		WPASB_Security_Install::upgrade();
 	}
 
-	public function load_textdomain() {
-		load_plugin_textdomain(
-			'wp-admin-speedboost',
-			false,
-			dirname( plugin_basename( WPASB_FILE ) ) . '/languages'
+	/**
+	 * First of $files that is an active plugin, '' when none is.
+	 *
+	 * @param string[] $files Plugin files, such as folder/plugin.php.
+	 */
+	public static function first_active( array $files ) {
+		$active = (array) get_option( 'active_plugins', [] );
+
+		if ( is_multisite() ) {
+			$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) );
+		}
+
+		return (string) current( array_intersect( $files, $active ) );
+	}
+
+	/**
+	 * The name another plugin gives itself.
+	 */
+	public static function plugin_name( $file ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		$path = WP_PLUGIN_DIR . '/' . $file;
+		$data = is_readable( $path ) ? get_plugin_data( $path, false, false ) : [];
+
+		return empty( $data['Name'] ) ? $file : $data['Name'];
+	}
+
+	/**
+	 * Settings link in this plugin's row on the Plugins screen.
+	 */
+	public static function action_links( $links ) {
+		$links = is_array( $links ) ? $links : [];
+
+		array_unshift(
+			$links,
+			sprintf(
+				'<a href="%s">%s</a>',
+				esc_url( admin_url( 'admin.php?page=wp-admin-speedboost' ) ),
+				esc_html__( 'Settings', 'fd-admin-speedboost' )
+			)
 		);
+
+		return $links;
 	}
 
 	public function get_loader() {

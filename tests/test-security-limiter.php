@@ -53,12 +53,12 @@ function sl_ip( $ip ) {
 function sl_cleanup() {
 	global $wpdb, $test_ips, $table;
 	foreach ( array_unique( $test_ips ) as $ip ) {
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE ip = UNHEX(%s)", bin2hex( inet_pton( $ip ) ) ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE ip = UNHEX(%s)", bin2hex( inet_pton( WPASB_Security_IP::bucket( $ip ) ) ) ) );
 	}
 }
 function sl_row( $ip, $user ) {
 	global $wpdb, $table;
-	return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE ip = UNHEX(%s) AND username = %s", bin2hex( inet_pton( $ip ) ), $user ), ARRAY_A );
+	return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE ip = UNHEX(%s) AND username = %s", bin2hex( inet_pton( WPASB_Security_IP::bucket( $ip ) ) ), $user ), ARRAY_A );
 }
 /** One simulated login request: new limiter instance, as WordPress would build. */
 function sl_req( $ip, $settings = [] ) {
@@ -150,7 +150,7 @@ for ( $lock = 1; $lock <= 5; $lock++ ) {
 sl_check( 'lockouts 1-3 last 15 min, 4th lasts 24 h (IPv6)', [ 900, 900, 900, 86400 ] === array_slice( $durations, 0, 4 ), wp_json_encode( $durations ) );
 sl_check( 'lockout counter 1,2,3,4 then a new day restarts at 1', [ 1, 2, 3, 4, 1 ] === $counts, wp_json_encode( $counts ) );
 sl_check( '5th lockout (next day) is 15 min again', 900 === $durations[4], wp_json_encode( $durations ) );
-$ipE2  = sl_ip( '2001:db8::e6' );
+$ipE2  = sl_ip( '2001:db8:0:1::e6' );
 $now   = $t0;
 $until = [];
 for ( $lock = 1; $lock <= 4; $lock++ ) {
@@ -309,7 +309,7 @@ for ( $i = 0; $i < 130; $i++ ) {
 	sl_ip( $ip );
 	// 30 expired rows, 100 live ones with increasing expiry.
 	$exp      = $i < 30 ? $t0 - 10 - $i : $t0 + 1000 + $i;
-	$values[] = $wpdb->prepare( '(UNHEX(%s), %s, 1, %d, %d)', bin2hex( inet_pton( $ip ) ), 'u', $t0, $exp );
+	$values[] = $wpdb->prepare( '(UNHEX(%s), %s, 1, %d, %d)', bin2hex( inet_pton( WPASB_Security_IP::bucket( $ip ) ) ), 'u', $t0, $exp );
 }
 $wpdb->query( "INSERT INTO {$table} (ip, username, fails, first_fail, expires) VALUES " . implode( ',', $values ) );
 $removed = $L::prune( 500, 1 );
@@ -325,7 +325,7 @@ $values = [];
 for ( $i = 130; $i < 180; $i++ ) {
 	$ip = '203.0.' . ( 114 + intdiv( $i, 250 ) ) . '.' . ( $i % 250 );
 	sl_ip( $ip );
-	$values[] = $wpdb->prepare( '(UNHEX(%s), %s, 1, %d, %d)', bin2hex( inet_pton( $ip ) ), 'u', $t0, $t0 + 5000 + $i );
+	$values[] = $wpdb->prepare( '(UNHEX(%s), %s, 1, %d, %d)', bin2hex( inet_pton( WPASB_Security_IP::bucket( $ip ) ) ), 'u', $t0, $t0 + 5000 + $i );
 }
 $wpdb->query( "INSERT INTO {$table} (ip, username, fails, first_fail, expires) VALUES " . implode( ',', $values ) );
 $total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );

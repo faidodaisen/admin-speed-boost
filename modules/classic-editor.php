@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'classic-editor',
 	'name'        => 'Enable Classic Editor',
-	'description' => 'Use the classic TinyMCE editor instead of the block editor for posts, pages and widgets. Turn this OFF if your content relies on Gutenberg blocks.',
-	'default'     => true,
+	'description' => 'Use the classic TinyMCE editor instead of the block editor for posts, pages and widgets. Leave this off if your content relies on Gutenberg blocks.',
+	'default'     => false,
 	'init'        => function () {
 		// Do not fight a dedicated plugin that already owns this behaviour.
 		if ( class_exists( 'Classic_Editor' ) ) {
@@ -22,8 +22,6 @@ return [
 		// Classic widgets screen instead of the block-based one.
 		add_filter( 'use_widgets_block_editor', '__return_false', 100 );
 
-		// Front-end block CSS is deliberately left alone. Many themes and page
-		// builders still render block markup on public pages, so dequeuing
-		// wp-block-library here would break their styling.
+		// Front-end block CSS stays: many themes and page builders use it.
 	},
 ];

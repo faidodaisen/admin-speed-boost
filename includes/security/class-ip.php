@@ -11,7 +11,7 @@
  * Pure PHP apart from apply_filters(), so it is unit-testable without
  * WordPress.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -25,9 +25,8 @@ class WPASB_Security_IP {
 
 	/**
 	 * Cloudflare edge ranges, from https://www.cloudflare.com/ips-v4 and
-	 * /ips-v6. Bundled on purpose: the plugin never fetches them at runtime.
-	 * Sites can extend or replace the list with the wpasb_trusted_proxies
-	 * filter.
+	 * /ips-v6. The plugin never downloads them. The wpasb_trusted_proxies
+	 * filter can add ranges for other proxies that send CF-Connecting-IP.
 	 *
 	 * @return string[]
 	 */
@@ -132,6 +131,33 @@ class WPASB_Security_IP {
 		$text = inet_ntop( $packed );
 
 		return false === $text ? '' : $text;
+	}
+
+	/**
+	 * The address attempts are counted under. An IPv6 visitor normally owns a
+	 * whole /64 and can use a new address for every guess, so the last 64 bits
+	 * are dropped. IPv4 addresses written as IPv6 count as the IPv4 address.
+	 */
+	public static function bucket( $ip ) {
+		$packed = self::to_binary( $ip );
+
+		if ( 16 !== strlen( $packed ) ) {
+			return self::normalize( $ip );
+		}
+
+		if ( 0 === strncmp( $packed, str_repeat( "\0", 10 ) . "\xff\xff", 12 ) ) {
+			return (string) inet_ntop( substr( $packed, 12 ) );
+		}
+
+		return (string) inet_ntop( substr( $packed, 0, 8 ) . str_repeat( "\0", 8 ) );
+	}
+
+	/**
+	 * Whether the address is private, loopback or otherwise not public.
+	 */
+	public static function is_private( $ip ) {
+		return '' !== self::normalize( $ip )
+			&& false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
 	}
 
 	/**

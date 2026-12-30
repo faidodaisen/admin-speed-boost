@@ -1,13 +1,13 @@
 <?php
 /**
- * Registration Guard (S5).
+ * Registration Guard.
  *
  * Refuses to save a "New User Default Role" that can manage the site or its
  * users, and warns in wp-admin when the stored value already is one. With
  * "Anyone can register" on, such a default hands that role to anyone who
  * signs up.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -61,7 +61,7 @@ class WPASB_Registration_Guard {
 			add_settings_error(
 				'default_role',
 				'wpasb_default_role',
-				__( 'Admin Speedboost & Security: that role can manage the site or its users, so it cannot be the default role for new users. The previous role was kept.', 'wp-admin-speedboost' )
+				__( 'FD Admin Speedboost: that role can manage the site or its users, so it cannot be the default role for new users. The previous role was kept.', 'fd-admin-speedboost' )
 			);
 		}
 
@@ -84,9 +84,9 @@ class WPASB_Registration_Guard {
 
 		$message = get_option( 'users_can_register' )
 			/* translators: %s: role name */
-			? __( 'Admin Speedboost & Security: anyone who registers on this site gets the %s role, which can manage the site or its users. Change "New User Default Role" under Settings > General now.', 'wp-admin-speedboost' )
+			? __( 'FD Admin Speedboost: anyone who registers on this site gets the %s role, which can manage the site or its users. Change "New User Default Role" under Settings > General now.', 'fd-admin-speedboost' )
 			/* translators: %s: role name */
-			: __( 'Admin Speedboost & Security: the "New User Default Role" is %s, which can manage the site or its users. Change it under Settings > General before you open registration.', 'wp-admin-speedboost' );
+			: __( 'FD Admin Speedboost: the "New User Default Role" is %s, which can manage the site or its users. Change it under Settings > General before you open registration.', 'fd-admin-speedboost' );
 
 		printf(
 			'<div class="notice notice-error"><p>%s</p></div>',

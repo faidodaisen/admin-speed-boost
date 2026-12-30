@@ -6,7 +6,7 @@
  * this costs nothing at runtime (no capability filter). If wp-config.php
  * already defines it as false, that wins and a notice says so.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -34,7 +34,7 @@ return [
 					}
 					printf(
 						'<div class="notice notice-warning"><p>%s</p></div>',
-						esc_html__( 'Admin Speedboost & Security: the file editor stays on because wp-config.php sets DISALLOW_FILE_EDIT to false. Remove that line to let the Disable File Editor module work.', 'wp-admin-speedboost' )
+						esc_html__( 'FD Admin Speedboost: the file editor stays on because wp-config.php sets DISALLOW_FILE_EDIT to false. Remove that line to let the Disable File Editor module work.', 'fd-admin-speedboost' )
 					);
 				}
 			);

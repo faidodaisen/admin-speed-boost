@@ -1,5 +1,5 @@
 /**
- * Admin scripts for WP Admin Speedboost.
+ * Admin scripts for FD Admin Speedboost.
  *
  * Every feature below binds independently: module search, module state and
  * dirty tracking, the splash-image picker, the AJAX database cleanup, and the
@@ -302,8 +302,8 @@
 
 		if ( toggleAll ) {
 			toggleAll.addEventListener( 'click', function () {
-				// Acts on every module, not just the rows search left visible,
-				// so the label's promise ("Enable all") is always the truth.
+				// The button says "all", so it also changes rows the search has
+				// hidden.
 				var enable = 'disable' !== toggleAll.getAttribute( 'data-mode' );
 				rows.forEach( function ( row ) {
 					var input = row.querySelector( '.wpasb-module-input' );
@@ -361,7 +361,7 @@
 			}
 			submitting = true;
 			if ( saveBtn ) {
-				saveBtn.textContent = t( 'saving', 'Saving…' );
+				saveBtn.textContent = t( 'saving', 'Saving...' );
 				saveBtn.setAttribute( 'aria-busy', 'true' );
 			}
 		} );
@@ -423,7 +423,7 @@
 			}
 
 			if ( ! window.wp || ! wp.media ) {
-				// Say what happened instead of silently doing nothing.
+				// Tell the user when the media library is missing.
 				if ( errorEl ) {
 					errorEl.textContent = t( 'mediaFailed', 'The media library could not open. Reload this page and try again.' );
 					errorEl.hidden = false;
@@ -655,8 +655,7 @@
 			if ( report ) {
 				[ 'revisions', 'transients', 'orphan_meta', 'tables', 'skipped_innodb' ].forEach( function ( key ) {
 					var value = report[ key ];
-					// Real zeroes are shown. Only genuinely missing values read
-					// as "Not available", never as a fabricated 0.
+					// Missing values read "Not available", not 0.
 					setValue(
 						key,
 						( 'number' === typeof value && isFinite( value ) )
@@ -695,7 +694,7 @@
 			section.setAttribute( 'data-state', 'scanning' );
 			el.scanning.hidden = false;
 			if ( el.scanText ) {
-				el.scanText.textContent = t( 'scanning', 'Scanning your database…' );
+				el.scanText.textContent = t( 'scanning', 'Scanning your database...' );
 			}
 
 			timers.slow = window.setTimeout( function () {
@@ -750,8 +749,8 @@
 				el.gate.textContent = '';
 			} else {
 				el.gate.textContent = items < 1
-					? t( 'gatePick', 'Select at least one category to continue.' )
-					: t( 'gateConsent', 'Tick the confirmation to continue.' );
+					? t( 'gatePick', 'Select at least one category.' )
+					: t( 'gateConsent', 'Tick the confirmation first.' );
 			}
 		}
 
@@ -886,7 +885,7 @@
 
 					more.addEventListener( 'click', function () {
 						more.disabled    = true;
-						more.textContent = t( 'loadingMore', 'Loading…' );
+						more.textContent = t( 'loadingMore', 'Loading...' );
 
 						post( 'wpasb_cleanup_list', { category: cat.key, cutoff: cat.cutoff, offset: loaded } ).then(
 							function ( page ) {
@@ -937,7 +936,7 @@
 			var parts   = [];
 
 			if ( nothing ) {
-				el.summary.textContent = t( 'nothingFound', 'Nothing to clean. Your database is already tidy.' );
+				el.summary.textContent = t( 'nothingFound', 'Nothing to clean.' );
 			} else {
 				if ( records > 0 ) {
 					parts.push( plural( records, 'recordsOne', 'recordsMany', '%s record', '%s records' ) );
@@ -948,7 +947,7 @@
 				if ( payload.size ) {
 					parts.push( sprintf( t( 'aboutSize', 'about %s' ), payload.size ) );
 				}
-				el.summary.textContent = parts.join( ' · ' );
+				el.summary.textContent = parts.join( ', ' );
 			}
 
 			el.note.textContent = payload.note || '';
@@ -1006,8 +1005,8 @@
 				}
 			} );
 
-			// Optimising a table takes a while whatever the row count, so it
-			// gets a floor of the bar rather than a sliver at the end.
+			// Optimising a table is slow whatever its row count, so it gets a
+			// minimum share of the bar.
 			steps.forEach( function ( step ) {
 				if ( 'tables' === step.key ) {
 					step.weight = Math.max( step.count, Math.round( base * 0.08 ), 1 );
@@ -1110,8 +1109,7 @@
 			raf = window.requestAnimationFrame( tick );
 		}
 
-		// While work is underway the bar never claims 100%: that is reserved
-		// for the moment the last step has really finished.
+		// 100% is shown only when the last step has finished.
 		function pushProgress() {
 			setPercent( Math.min( 99, overall() ) );
 			armSlowTimer();
@@ -1144,7 +1142,7 @@
 		/* --------------------------------------------------------- the run */
 
 		function loopRecords( step ) {
-			return post( 'wpasb_cleanup_step', { category: step.key, cutoff: step.cutoff, token: token } ).then( function ( res ) {
+			return post( 'wpasb_cleanup_step', { category: step.key, cutoff: step.cutoff, left: step.remaining, token: token } ).then( function ( res ) {
 				step.done     += res.processed || 0;
 				step.remaining = res.remaining || 0;
 				step.progress  = Math.max( step.progress, ( step.count - step.remaining ) / step.count );
@@ -1304,7 +1302,7 @@
 
 			el.progress.classList.remove( 'is-complete' );
 			el.progress.hidden       = false;
-			el.progTitle.textContent = t( 'cleaning', 'Cleaning database…' );
+			el.progTitle.textContent = t( 'cleaning', 'Cleaning database...' );
 			el.status.textContent    = '';
 			el.steps.textContent     = '';
 			plan.forEach( function ( step, index ) {
@@ -1430,7 +1428,6 @@
 						ctx.arc( 0, 0, p.size / 2.6, 0, Math.PI * 2 );
 						ctx.fill();
 					} else {
-						// A flipping rectangle reads as paper turning in the air.
 						ctx.scale( 1, Math.cos( p.wobble ) );
 						ctx.fillRect( -p.size / 2, -p.size / 4, p.size, p.size / 2 );
 					}
@@ -1533,7 +1530,7 @@
 				fn();
 			} catch ( e ) {
 				if ( window.console && window.console.error ) {
-					window.console.error( 'Admin Speedboost:', e );
+					window.console.error( 'FD Admin Speedboost:', e );
 				}
 			}
 		} );

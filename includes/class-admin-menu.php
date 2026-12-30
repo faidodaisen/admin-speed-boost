@@ -12,7 +12,7 @@
  *
  * Lives in includes/ because module files can be included more than once.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -924,12 +924,12 @@ class WPASB_Admin_Menu {
 		}
 
 		wp_die(
-			esc_html__( 'This page has been turned off by the site administrator.', 'wp-admin-speedboost' ),
-			esc_html__( 'Page unavailable', 'wp-admin-speedboost' ),
+			esc_html__( 'This page has been turned off by the site administrator.', 'fd-admin-speedboost' ),
+			esc_html__( 'Page unavailable', 'fd-admin-speedboost' ),
 			[
 				'response'  => 403,
 				'link_url'  => esc_url( admin_url() ),
-				'link_text' => esc_html__( 'Back to Dashboard', 'wp-admin-speedboost' ),
+				'link_text' => esc_html__( 'Back to Dashboard', 'fd-admin-speedboost' ),
 			]
 		);
 	}

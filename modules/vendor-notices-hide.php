@@ -6,26 +6,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'vendor-notices-hide',
 	'name'        => 'Hide Vendor Promo Notices',
-	'description' => 'Suppress non-critical promo notices from common plugins. Error notices, the Updates screen, and Site Health stay untouched.',
-	'default'     => true,
+	'description' => 'Hide known promo notices from other plugins. Error notices and WordPress update notices stay visible.',
+	'default'     => false,
 	'init'        => function () {
-		add_action( 'admin_head', function () {
+		add_action( 'admin_enqueue_scripts', function () {
 			if ( ! current_user_can( 'manage_options' ) ) {
 				return;
 			}
 
-			// Never hide the core update nag on screens that exist to show updates,
-			// otherwise an admin can miss a security release.
-			$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-			$id     = $screen ? $screen->id : '';
-
+			// Screens that exist to show status keep every notice.
+			$screen    = get_current_screen();
+			$id        = $screen ? $screen->id : '';
 			$protected = [ 'update-core', 'update-core-network', 'plugins', 'plugins-network', 'site-health', 'themes' ];
+
 			if ( in_array( $id, $protected, true ) ) {
 				return;
 			}
 
-			$css = '.notice.update-nag,'
-				. '.rank-math-notice:not(.notice-error),'
+			$css = '.rank-math-notice:not(.notice-error),'
 				. '.acf-admin-notice.notice-info,'
 				. '.yoast-notice-go-premium,'
 				. '.breakdance-notice:not(.notice-error)'
@@ -33,7 +31,9 @@ return [
 
 			$css = apply_filters( 'wpasb_hidden_notice_css', $css );
 
-			echo '<style id="wpasb-hide-notices">' . esc_html( $css ) . '</style>';
-		}, 1 );
+			wp_register_style( 'wpasb-hide-notices', false, [], WPASB_VERSION );
+			wp_enqueue_style( 'wpasb-hide-notices' );
+			wp_add_inline_style( 'wpasb-hide-notices', wp_strip_all_tags( (string) $css ) );
+		} );
 	},
 ];

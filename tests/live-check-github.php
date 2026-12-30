@@ -23,6 +23,7 @@ function add_filter() {}
 function add_action() {}
 function home_url() { return 'https://example.test'; }
 function get_bloginfo( $s ) { return '6.7'; }
+function add_option( $k, $v ) { return true; }
 function plugin_basename( $f ) { return 'wp-admin-speedboost/wp-admin-speedboost.php'; }
 function esc_html( $t ) { return htmlspecialchars( $t, ENT_QUOTES ); }
 function esc_url( $t ) { return $t; }
@@ -69,20 +70,20 @@ function wp_remote_get( $url, $args = [] ) {
 function wp_remote_retrieve_response_code( $r ) { return $r['response']['code'] ?? 0; }
 function wp_remote_retrieve_body( $r ) { return $r['body'] ?? ''; }
 
-require_once __DIR__ . '/../includes/class-updater.php';
+require_once __DIR__ . '/../github/class-updater.php';
 
 $fail = 0;
 function check( $label, $ok, $detail = '' ) {
 	global $fail;
 	if ( ! $ok ) { $fail++; }
-	echo ( $ok ? '  PASS  ' : '  FAIL  ' ) . $label . ( '' !== $detail ? " — $detail" : '' ) . "\n";
+	echo ( $ok ? '  PASS  ' : '  FAIL  ' ) . $label . ( '' !== $detail ? ": $detail" : '' ) . "\n";
 }
 
 echo "\nLive GitHub lookup (installed 1.5.0)\n";
 $release = WPASB_Updater::latest_release( true );
 
 if ( null === $release ) {
-	echo "  FAIL  no release returned — " . WPASB_Updater::last_error() . "\n";
+	echo "  FAIL  no release returned: " . WPASB_Updater::last_error() . "\n";
 	exit( 1 );
 }
 

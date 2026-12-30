@@ -2,16 +2,16 @@
 /**
  * Self-hosted updates from GitHub releases.
  *
- * The plugin is not on wordpress.org, so WordPress has no update source for it.
- * These hooks supply one:
+ * GitHub edition only. WordPress has no update source for this build, so these
+ * hooks supply one:
  *
- *   1. `update_plugins_github.com` — WP 5.8+ asks plugins declaring an
+ *   1. `update_plugins_github.com` - WP 5.8+ asks plugins declaring an
  *      `Update URI` on that host to resolve their own updates. Scoped to our
  *      host, so we can never answer for someone else's plugin.
- *   2. `site_transient_update_plugins` — the 5.8 hook alone does not populate
+ *   2. `site_transient_update_plugins` - the 5.8 hook alone does not populate
  *      the Plugins-screen row on every code path (notably a cached transient),
  *      so we also inject our entry when the transient is read.
- *   3. `plugins_api` — powers "View details", which would otherwise 404 against
+ *   3. `plugins_api` - powers "View details", which would otherwise 404 against
  *      wordpress.org for a plugin that does not live there.
  *
  * Release selection: newest non-draft release whose tag parses as a version.
@@ -22,7 +22,7 @@
  * folder name). GitHub's generated `zipball_url` is the fallback; its top
  * folder is `owner-repo-sha`, so fix_source_dir() renames it back.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -97,18 +97,18 @@ class WPASB_Updater {
 			$class   = 'notice-success';
 			$message = null !== $release
 				/* translators: %s: version number */
-				? sprintf( __( 'WP Admin Speedboost & Security %s is available.', 'wp-admin-speedboost' ), $release['version'] )
-				: __( 'A new version of WP Admin Speedboost & Security is available.', 'wp-admin-speedboost' );
+				? sprintf( __( 'FD Admin Speedboost %s is available.', 'fd-admin-speedboost' ), $release['version'] )
+				: __( 'A new version of FD Admin Speedboost is available.', 'fd-admin-speedboost' );
 		} elseif ( 'current' === $status ) {
 			$class   = 'notice-success';
-			$message = __( 'WP Admin Speedboost & Security is up to date.', 'wp-admin-speedboost' );
+			$message = __( 'FD Admin Speedboost is up to date.', 'fd-admin-speedboost' );
 		} elseif ( 'error' === $status ) {
 			$error   = self::last_error();
 			$class   = 'notice-error';
 			$message = '' !== $error
 				/* translators: %s: reason the check failed */
-				? sprintf( __( 'Update check failed: %s', 'wp-admin-speedboost' ), $error )
-				: __( 'Update check failed.', 'wp-admin-speedboost' );
+				? sprintf( __( 'Update check failed: %s', 'fd-admin-speedboost' ), $error )
+				: __( 'Update check failed.', 'fd-admin-speedboost' );
 		} else {
 			return;
 		}
@@ -136,7 +136,7 @@ class WPASB_Updater {
 		$links[] = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( self::check_url() ),
-			esc_html__( 'Check for updates', 'wp-admin-speedboost' )
+			esc_html__( 'Check for updates', 'fd-admin-speedboost' )
 		);
 
 		return $links;
@@ -169,7 +169,7 @@ class WPASB_Updater {
 	 */
 	public function handle_manual_check() {
 		if ( ! current_user_can( 'update_plugins' ) ) {
-			wp_die( esc_html__( 'You do not have permission to check for updates.', 'wp-admin-speedboost' ) );
+			wp_die( esc_html__( 'You do not have permission to check for updates.', 'fd-admin-speedboost' ) );
 		}
 
 		check_admin_referer( 'wpasb_check_update' );
@@ -207,15 +207,15 @@ class WPASB_Updater {
 			$state = 'error';
 			$line  = '' !== $error
 				/* translators: %s: reason the check failed */
-				? sprintf( __( 'Could not check for updates: %s', 'wp-admin-speedboost' ), $error )
-				: __( 'Could not check for updates.', 'wp-admin-speedboost' );
+				? sprintf( __( 'Could not check for updates: %s', 'fd-admin-speedboost' ), $error )
+				: __( 'Could not check for updates.', 'fd-admin-speedboost' );
 		} elseif ( self::is_newer( $release['version'] ) ) {
 			$state = 'available';
 			/* translators: %s: version number */
-			$line = sprintf( __( 'Version %s is available.', 'wp-admin-speedboost' ), $release['version'] );
+			$line = sprintf( __( 'Version %s is available.', 'fd-admin-speedboost' ), $release['version'] );
 		} else {
 			$state = 'current';
-			$line  = __( 'You are running the latest version.', 'wp-admin-speedboost' );
+			$line  = __( 'You are running the latest version.', 'fd-admin-speedboost' );
 		}
 		?>
 		<div class="wpasb-update-strip wpasb-update-strip--<?php echo esc_attr( $state ); ?>">
@@ -223,7 +223,7 @@ class WPASB_Updater {
 				<span class="wpasb-update-version">
 					<?php
 					/* translators: %s: installed version number */
-					printf( esc_html__( 'Version %s', 'wp-admin-speedboost' ), esc_html( WPASB_VERSION ) );
+					printf( esc_html__( 'Version %s', 'fd-admin-speedboost' ), esc_html( WPASB_VERSION ) );
 					?>
 				</span>
 				<span aria-hidden="true">&middot;</span>
@@ -232,15 +232,15 @@ class WPASB_Updater {
 			<p class="wpasb-update-actions">
 				<?php if ( 'available' === $state ) : ?>
 					<a class="wpasb-btn wpasb-btn--primary" href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>">
-						<?php esc_html_e( 'Go to Plugins to update', 'wp-admin-speedboost' ); ?>
+						<?php esc_html_e( 'Go to Plugins to update', 'fd-admin-speedboost' ); ?>
 					</a>
 				<?php endif; ?>
 				<a class="wpasb-btn" href="<?php echo esc_url( self::check_url( WPASB_Settings_Page::url() ) ); ?>">
-					<?php echo 'error' === $state ? esc_html__( 'Try again', 'wp-admin-speedboost' ) : esc_html__( 'Check again', 'wp-admin-speedboost' ); ?>
+					<?php echo 'error' === $state ? esc_html__( 'Try again', 'fd-admin-speedboost' ) : esc_html__( 'Check again', 'fd-admin-speedboost' ); ?>
 				</a>
 				<?php if ( null !== $release && ! empty( $release['url'] ) ) : ?>
 					<a class="wpasb-link-button" href="<?php echo esc_url( $release['url'] ); ?>" target="_blank" rel="noopener noreferrer">
-						<?php esc_html_e( 'Release notes', 'wp-admin-speedboost' ); ?>
+						<?php esc_html_e( 'Release notes', 'fd-admin-speedboost' ); ?>
 					</a>
 				<?php endif; ?>
 			</p>
@@ -253,12 +253,8 @@ class WPASB_Updater {
 	// ------------------------------------------------------------------
 
 	/**
-	 * Where to look for releases, and how.
-	 *
-	 * Deliberately not a user-facing setting: which repo the plugin updates
-	 * from is a property of the build, not a preference. Escape hatches for a
-	 * fork are the `wpasb_update_source` option and the `wpasb_update_config`
-	 * filter (wp-config / mu-plugin).
+	 * Where to look for releases. A fork can change it with the
+	 * `wpasb_update_source` option or the `wpasb_update_config` filter.
 	 *
 	 * @return array{repo:string,token:string,prereleases:bool,enabled:bool}
 	 */
@@ -367,7 +363,7 @@ class WPASB_Updater {
 
 		$releases = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $releases ) ) {
-			self::cache_failure( __( 'GitHub returned an unreadable response.', 'wp-admin-speedboost' ) );
+			self::cache_failure( __( 'GitHub returned an unreadable response.', 'fd-admin-speedboost' ) );
 			return null;
 		}
 
@@ -467,6 +463,12 @@ class WPASB_Updater {
 		$entry['expires'] = time() + (int) $ttl;
 
 		update_option( self::CACHE_KEY, $entry, true );
+
+		// Read on every admin page. A missing option costs a query each time, an
+		// empty autoloaded one does not.
+		if ( null === get_option( self::OPTION, null ) ) {
+			add_option( self::OPTION, [], '', true );
+		}
 	}
 
 	/**
@@ -489,15 +491,15 @@ class WPASB_Updater {
 	private static function http_error_message( $code, $has_token ) {
 		if ( 404 === $code ) {
 			return $has_token
-				? __( 'Repository not found, or the token cannot see it. Check the repo name and that the token has "Contents: read" access.', 'wp-admin-speedboost' )
-				: __( 'Repository not found. If it is private, a personal access token is required.', 'wp-admin-speedboost' );
+				? __( 'Repository not found, or the token cannot see it. Check the repo name and that the token has "Contents: read" access.', 'fd-admin-speedboost' )
+				: __( 'Repository not found. If it is private, a personal access token is required.', 'fd-admin-speedboost' );
 		}
 		if ( 401 === $code || 403 === $code ) {
-			return __( 'GitHub refused the request. The token may be invalid or expired, or the hourly rate limit was hit.', 'wp-admin-speedboost' );
+			return __( 'GitHub refused the request. The token may be invalid or expired, or the hourly rate limit was hit.', 'fd-admin-speedboost' );
 		}
 
 		/* translators: %d: HTTP status code */
-		return sprintf( __( 'GitHub returned HTTP %d.', 'wp-admin-speedboost' ), $code );
+		return sprintf( __( 'GitHub returned HTTP %d.', 'fd-admin-speedboost' ), $code );
 	}
 
 	private static function cache_failure( $message ) {
@@ -556,6 +558,7 @@ class WPASB_Updater {
 			'banners'       => [],
 			'banners_rtl'   => [],
 			'tested'        => get_bloginfo( 'version' ),
+			'requires'      => '6.2',
 			'requires_php'  => '7.4',
 			'compatibility' => new stdClass(),
 		];
@@ -636,19 +639,19 @@ class WPASB_Updater {
 		$config = self::config();
 
 		return (object) [
-			'name'          => 'WP Admin Speedboost & Security',
+			'name'          => 'FD Admin Speedboost',
 			'slug'          => self::plugin_slug(),
 			'version'       => $release['version'],
-			'author'        => '<a href="https://fidodesign.dev/">FidoDesign</a>',
+			'author'        => '<a href="https://fidodesign.net/">Fido Design</a>',
 			'homepage'      => 'https://github.com/' . $config['repo'],
-			'requires'      => '5.6',
+			'requires'      => '6.2',
 			'requires_php'  => '7.4',
 			'tested'        => get_bloginfo( 'version' ),
 			'last_updated'  => $release['published'],
 			'download_link' => $release['package'],
 			'trunk'         => $release['package'],
 			'sections'      => [
-				'description' => wpautop( esc_html__( 'Modular WordPress admin performance and security toolkit with toggle-able modules and a review-first database cleanup.', 'wp-admin-speedboost' ) ),
+				'description' => wpautop( esc_html__( 'Switches for a tidier wp-admin and a safer login, plus a database cleanup that shows you every record first.', 'fd-admin-speedboost' ) ),
 				'changelog'   => self::render_notes( $release['notes'], $release['url'] ),
 			],
 		];
@@ -665,7 +668,7 @@ class WPASB_Updater {
 		if ( '' === $body ) {
 			return '<p>' . sprintf(
 				/* translators: %s: link to the release page */
-				esc_html__( 'No release notes provided. See %s.', 'wp-admin-speedboost' ),
+				esc_html__( 'No release notes provided. See %s.', 'fd-admin-speedboost' ),
 				'<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">GitHub</a>'
 			) . '</p>';
 		}
@@ -711,7 +714,7 @@ class WPASB_Updater {
 		}
 
 		$out .= '<p><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">'
-			. esc_html__( 'View this release on GitHub', 'wp-admin-speedboost' )
+			. esc_html__( 'View this release on GitHub', 'fd-admin-speedboost' )
 			. '</a></p>';
 
 		return $out;
@@ -764,10 +767,9 @@ class WPASB_Updater {
 	}
 
 	/**
-	 * True only for https://api.github.com/repos/<our repo>/... . The old
-	 * substring test also matched any URL that merely contained those
-	 * strings (https://evil.example/?api.github.com/repos/owner/repo/), which
-	 * would have sent the token to that host.
+	 * True only for https://api.github.com/repos/<our repo>/... . A
+	 * substring test would also match a URL that merely contains those strings
+	 * and send the token to another host.
 	 */
 	public static function is_own_api_url( $url, $repo ) {
 		if ( ! is_string( $url ) || ! self::is_valid_repo( $repo ) ) {
@@ -834,7 +836,7 @@ class WPASB_Updater {
 		if ( ! $wp_filesystem->move( untrailingslashit( $source ), $target ) ) {
 			return new WP_Error(
 				'wpasb_rename_failed',
-				__( 'Could not rename the downloaded package folder. The update was not installed.', 'wp-admin-speedboost' )
+				__( 'Could not rename the downloaded package folder. The update was not installed.', 'fd-admin-speedboost' )
 			);
 		}
 

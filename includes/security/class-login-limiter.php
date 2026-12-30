@@ -1,6 +1,6 @@
 <?php
 /**
- * Login Attempt Limiter (S1).
+ * Login Attempt Limiter.
  *
  * Counts failed logins per IP + username and per IP alone, in a small custom
  * table, and refuses further attempts while a lock is active. Hooks into
@@ -14,9 +14,9 @@
  * hashes the password, so an attack costs the site less CPU, not more.
  *
  * Fails open: if the table is missing or a query errors, the attempt is let
- * through to normal authentication and the error is logged once.
+ * through to normal authentication and, with WP_DEBUG on, logged once.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -106,8 +106,8 @@ class WPASB_Login_Limiter {
 			'<div class="notice notice-warning"><p>%s</p></div>',
 			sprintf(
 				/* translators: %s: name of another security plugin */
-				esc_html__( 'Admin Speedboost & Security: the Login Attempt Limiter is not running because %s is active and already limits logins. Use one or the other.', 'wp-admin-speedboost' ),
-				'<strong>' . esc_html( WPASB_Security::conflict() ) . '</strong>'
+				esc_html__( 'FD Admin Speedboost: the Login Attempt Limiter is not running because %s is active and already limits logins. Use one or the other.', 'fd-admin-speedboost' ),
+				'<strong>' . esc_html( WPASB_Plugin::plugin_name( WPASB_Security::conflict() ) ) . '</strong>'
 			)
 		);
 	}
@@ -162,6 +162,13 @@ class WPASB_Login_Limiter {
 	}
 
 	/**
+	 * The address this visitor is counted under, as hex for UNHEX().
+	 */
+	private function ip_hex() {
+		return bin2hex( WPASB_Security_IP::to_binary( WPASB_Security_IP::bucket( $this->ip() ) ) );
+	}
+
+	/**
 	 * Whether this visitor is never limited: unknown IP or allowlisted.
 	 */
 	public function is_exempt() {
@@ -198,9 +205,9 @@ class WPASB_Login_Limiter {
 
 		$this->disabled = true;
 
-		if ( ! self::$logged ) {
+		if ( ! self::$logged && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			self::$logged = true;
-			error_log( 'WP Admin Speedboost & Security: login limiter skipped (' . $context . '): ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			error_log( 'FD Admin Speedboost: login limiter skipped (' . $context . '): ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
 		}
 	}
 
@@ -245,8 +252,9 @@ class WPASB_Login_Limiter {
 		$rows  = $this->db(
 			'get_results',
 			$wpdb->prepare(
-				"SELECT username, fails, first_fail, locked_until, lockouts_24h, lockout_window FROM {$table} WHERE ip = UNHEX(%s) AND username IN (%s, '')", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				bin2hex( WPASB_Security_IP::to_binary( $this->ip() ) ),
+				"SELECT username, fails, first_fail, locked_until, lockouts_24h, lockout_window FROM %i WHERE ip = UNHEX(%s) AND username IN (%s, '')",
+				$table,
+				$this->ip_hex(),
 				$key
 			),
 			'lookup'
@@ -325,7 +333,7 @@ class WPASB_Login_Limiter {
 		$p     = self::policy();
 		$now   = self::now();
 		$table = WPASB_Security::table();
-		$ip    = bin2hex( WPASB_Security_IP::to_binary( $this->ip() ) );
+		$ip    = $this->ip_hex();
 		$live  = $now - $p['window'];
 		$exp   = $now + $p['window'];
 
@@ -335,11 +343,12 @@ class WPASB_Login_Limiter {
 		$ok = $this->db(
 			'query',
 			$wpdb->prepare(
-				"INSERT INTO {$table} (ip, username, fails, first_fail, expires) VALUES (UNHEX(%s), %s, 1, %d, %d), (UNHEX(%s), '', 1, %d, %d)
+				"INSERT INTO %i (ip, username, fails, first_fail, expires) VALUES (UNHEX(%s), %s, 1, %d, %d), (UNHEX(%s), '', 1, %d, %d)
 				ON DUPLICATE KEY UPDATE
 					fails = IF(first_fail > %d, LEAST(fails + 1, 65000), 1),
 					first_fail = IF(first_fail > %d, first_fail, %d),
-					expires = GREATEST(expires, %d)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					expires = GREATEST(expires, %d)",
+				$table,
 				$ip,
 				$key,
 				$now,
@@ -378,14 +387,15 @@ class WPASB_Login_Limiter {
 			$this->db(
 				'query',
 				$wpdb->prepare(
-					"UPDATE {$table} SET
+					"UPDATE %i SET
 						locked_until = %d + IF(IF(lockout_window > %d, lockouts_24h + 1, 1) >= %d, %d, %d),
 						lockouts_24h = IF(lockout_window > %d, LEAST(lockouts_24h + 1, 250), 1),
 						lockout_window = IF(lockout_window > %d, lockout_window, %d),
 						expires = GREATEST(expires, %d)
 					WHERE ip = UNHEX(%s)
 						AND ((username = %s AND fails >= %d) OR (username = '' AND fails >= %d))
-						AND locked_until <= %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						AND locked_until <= %d",
+					$table,
 					$now,
 					$day,
 					$p['long_after'],
@@ -410,7 +420,7 @@ class WPASB_Login_Limiter {
 		// Everything this request knows is now stale.
 		unset( $this->rows[ $key ] );
 
-		if ( self::$prune_odds > 0 && 1 === mt_rand( 1, self::$prune_odds ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_mt_rand
+		if ( self::$prune_odds > 0 && 1 === wp_rand( 1, self::$prune_odds ) ) {
 			self::prune( self::PRUNE_BATCH, 1 );
 		}
 
@@ -455,8 +465,9 @@ class WPASB_Login_Limiter {
 		$this->db(
 			'query',
 			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE ip = UNHEX(%s) AND username = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				bin2hex( WPASB_Security_IP::to_binary( $this->ip() ) ),
+				'DELETE FROM %i WHERE ip = UNHEX(%s) AND username = %s',
+				$table,
+				$this->ip_hex(),
 				$key
 			),
 			'clear'
@@ -482,7 +493,7 @@ class WPASB_Login_Limiter {
 		$prev    = $wpdb->suppress_errors( true );
 
 		for ( $i = 0; $i < $rounds; $i++ ) {
-			$n = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE expires < %d LIMIT %d", $now, $batch ) ); // phpcs:ignore WordPress.DB
+			$n = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires < %d LIMIT %d', $table, $now, $batch ) ); // phpcs:ignore WordPress.DB
 			if ( ! $n ) {
 				break;
 			}
@@ -494,10 +505,10 @@ class WPASB_Login_Limiter {
 
 		$cap   = (int) ( function_exists( 'apply_filters' ) ? apply_filters( 'wpasb_login_attempts_cap', self::ROW_CAP ) : self::ROW_CAP );
 		$cap   = max( 100, $cap );
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB
+		$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB
 
 		if ( $count > $cap ) {
-			$removed += (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} ORDER BY expires ASC LIMIT %d", $count - $cap ) ); // phpcs:ignore WordPress.DB
+			$removed += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i ORDER BY expires ASC LIMIT %d', $table, $count - $cap ) ); // phpcs:ignore WordPress.DB
 		}
 
 		$wpdb->suppress_errors( $prev );
@@ -582,7 +593,7 @@ class WPASB_Login_Limiter {
 			self::LOCK_CODE,
 			sprintf(
 				/* translators: %s: time left, e.g. "15 mins" */
-				__( '<strong>Error:</strong> Too many failed login attempts. Try again in %s.', 'wp-admin-speedboost' ),
+				__( '<strong>Error:</strong> Too many failed login attempts. Try again in %s.', 'fd-admin-speedboost' ),
 				human_time_diff( self::now(), $until )
 			),
 			[ 'status' => 429 ]
@@ -601,8 +612,8 @@ class WPASB_Login_Limiter {
 			return $user_id;
 		}
 
-		$key = self::user_key( sanitize_user( wp_unslash( (string) $_SERVER['PHP_AUTH_USER'] ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		if ( '' === $key || '' === (string) $_SERVER['PHP_AUTH_PW'] ) {
+		$key = self::user_key( sanitize_user( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) ) );
+		if ( '' === $key || '' === $_SERVER['PHP_AUTH_PW'] ) {
 			return $user_id;
 		}
 
@@ -649,7 +660,7 @@ class WPASB_Login_Limiter {
 
 		$username = '';
 		if ( isset( $_SERVER['PHP_AUTH_USER'] ) ) {
-			$username = sanitize_user( wp_unslash( (string) $_SERVER['PHP_AUTH_USER'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			$username = sanitize_user( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) );
 		} elseif ( '' !== $this->last_key ) {
 			$username = $this->last_key;
 		}
@@ -674,7 +685,7 @@ class WPASB_Login_Limiter {
 			'wpasb_remaining',
 			sprintf(
 				/* translators: %d: number of login attempts left */
-				_n( '%d attempt remaining.', '%d attempts remaining.', $result['remaining'], 'wp-admin-speedboost' ),
+				_n( '%d attempt remaining.', '%d attempts remaining.', $result['remaining'], 'fd-admin-speedboost' ),
 				$result['remaining']
 			)
 		);

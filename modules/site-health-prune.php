@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'site-health-prune',
 	'name'        => 'Site Health Probe Prune',
-	'description' => 'Remove async HTTP probes (loopback, WordPress.org, background updates) that fire on Site Health loads. Direct security and PHP tests are kept.',
-	'default'     => true,
+	'description' => 'Skip the loopback, WordPress.org and authorization header probes on the Site Health screen. The background update test and all direct tests stay.',
+	'default'     => false,
 	'init'        => function () {
 		add_filter( 'site_status_tests', function ( $tests ) {
 			if ( ! is_array( $tests ) || empty( $tests['async'] ) ) {
@@ -16,7 +16,6 @@ return [
 
 			$remove = apply_filters( 'wpasb_site_health_async_removed', [
 				'dotorg_communication',
-				'background_updates',
 				'loopback_requests',
 				'authorization_header',
 			] );

@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'lazy-gravatars',
 	'name'        => 'Lazy-Load Gravatars',
-	'description' => 'Add loading="lazy" and decoding="async" to Gravatar img tags that do not already declare them. Defers external image fetches.',
+	'description' => 'Add loading="lazy" and decoding="async" to Gravatar images that do not have them yet, so they load only when needed.',
 	'default'     => true,
 	'init'        => function () {
 		// WP core already adds loading/decoding attributes to avatars since 5.5/6.1.

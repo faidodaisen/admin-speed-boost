@@ -6,7 +6,7 @@
  * be included more than once (each Module_Loader instance re-includes it), and
  * redeclaring a class there would be fatal.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'custom-login',
 	'name'        => 'Custom Login Page',
-	'description' => 'Restyle wp-login.php into a split-screen layout: login form on the left with your site logo, a splash image on the right. Choose the splash image below. A bundled image is used until you pick one.',
+	'description' => 'Show the login form on the left, under your site logo, and an image on the right. Pick the image below. A built-in one is used until you do.',
 	'default'     => false,
 	'init'        => 'wpasb_custom_login_init',
 ];

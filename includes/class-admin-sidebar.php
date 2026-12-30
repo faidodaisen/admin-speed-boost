@@ -8,7 +8,7 @@
  *
  * Lives in includes/ because module files can be included more than once.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -38,8 +38,6 @@ class WPASB_Admin_Sidebar {
 
 		add_action( 'admin_enqueue_scripts', [ __CLASS__, 'enqueue' ] );
 		add_filter( 'admin_body_class', [ __CLASS__, 'body_class' ] );
-		// After wp_color_scheme_settings() (admin_head, 10) prints the scheme.
-		add_action( 'admin_head', [ __CLASS__, 'icon_colors' ], 20 );
 	}
 
 	// ------------------------------------------------------------------
@@ -224,6 +222,7 @@ class WPASB_Admin_Sidebar {
 
 		wp_enqueue_style( 'wpasb-sidebar', WPASB_URL . 'assets/sidebar.css', [], WPASB_VERSION );
 		wp_add_inline_style( 'wpasb-sidebar', self::css_vars( $s ) );
+		self::icon_colors( $s );
 	}
 
 	public static function body_class( $classes ) {
@@ -237,8 +236,7 @@ class WPASB_Admin_Sidebar {
 	 * from the colour scheme. Only a light brand sidebar needs that changed;
 	 * on a dark one core's grey icons already read fine.
 	 */
-	public static function icon_colors() {
-		$s = self::get_settings();
+	private static function icon_colors( array $s ) {
 		if ( ! $s['brand'] || self::INK_DARK !== self::ink( $s['sidebar'] ) ) {
 			return;
 		}
@@ -248,6 +246,10 @@ class WPASB_Admin_Sidebar {
 			'focus'   => $p['sb-ink'],
 			'current' => $p['act-ink'],
 		];
-		echo '<script>window._wpColorScheme=window._wpColorScheme||{};window._wpColorScheme.icons=' . wp_json_encode( $icons ) . ';</script>' . "\n";
+		wp_add_inline_script(
+			'svg-painter',
+			'window._wpColorScheme=window._wpColorScheme||{};window._wpColorScheme.icons=' . wp_json_encode( $icons ) . ';',
+			'before'
+		);
 	}
 }

@@ -4,7 +4,7 @@ name: Release
 # the Version header in the plugin file has changed to something that has no
 # tag yet. That keeps "push = release" true without publishing a release for
 # every README typo, and makes the plugin header the single source of truth
-# for the version (same rule build.ps1 uses locally).
+# for the version (same rule build.py uses).
 on:
   push:
     branches: [ main, master ]
@@ -24,16 +24,9 @@ jobs:
       - name: Read version from plugin header
         id: ver
         run: |
-          VER=$(grep -m1 -oP '^\s*\*\s*Version:\s*\K.+' wp-admin-speedboost.php | tr -d '[:space:]')
+          VER=$(grep -m1 -oP '^\s*\*\s*Version:\s*\K.+' fd-admin-speedboost.php | tr -d '[:space:]')
           if [ -z "$VER" ]; then
             echo "Could not read Version from plugin header" >&2
-            exit 1
-          fi
-          # WPASB_VERSION and the header must agree, or the update check compares
-          # against a number the shipped code does not actually report.
-          CONST=$(grep -m1 -oP "define\(\s*'WPASB_VERSION',\s*'\K[^']+" wp-admin-speedboost.php)
-          if [ "$VER" != "$CONST" ]; then
-            echo "Header version ($VER) != WPASB_VERSION ($CONST)" >&2
             exit 1
           fi
           echo "version=$VER" >> "$GITHUB_OUTPUT"
@@ -43,7 +36,7 @@ jobs:
         run: |
           if git rev-parse "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v${{ steps.ver.outputs.version }} already exists — nothing to release."
+            echo "Tag v${{ steps.ver.outputs.version }} already exists, nothing to release."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
@@ -52,23 +45,11 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         run: |
           set -eu
-          SLUG=wp-admin-speedboost
-          VER="${{ steps.ver.outputs.version }}"
-          STAGE="$RUNNER_TEMP/stage"
-          # Same include list as build.ps1: ship only runtime files, so the zip
-          # never carries dev tooling or the dist/ folder into a live site.
-          mkdir -p "$STAGE/$SLUG"
-          cp wp-admin-speedboost.php uninstall.php readme.txt "$STAGE/$SLUG/"
-          for d in includes modules assets; do
-            [ -d "$d" ] && cp -r "$d" "$STAGE/$SLUG/"
-          done
-          [ -d languages ] && cp -r languages "$STAGE/$SLUG/"
-          # Belt and braces, in case something dev-related is tracked.
-          find "$STAGE/$SLUG" \( -name '.*' -o -name '*.md' -o -name '*.ps1' \
-            -o -name '*.bat' -o -name '*.log' -o -name 'tests' \) \
-            -prune -exec rm -rf {} +
-          ( cd "$STAGE" && zip -rq "$GITHUB_WORKSPACE/$SLUG-$VER.zip" "$SLUG" -x '*.DS_Store' )
-          unzip -l "$GITHUB_WORKSPACE/$SLUG-$VER.zip" | tail -3
+          # Only the GitHub package is attached: sites install the first zip
+          # they find on the release.
+          python3 build.py
+          python3 build.py --notes > notes.md
+          unzip -l "dist/wp-admin-speedboost-${{ steps.ver.outputs.version }}.zip" | tail -3
 
       - name: Tag and publish release
         if: steps.check.outputs.exists == 'false'
@@ -79,9 +60,7 @@ jobs:
           VER="${{ steps.ver.outputs.version }}"
           git tag "v$VER"
           git push origin "v$VER"
-          # Notes are generated from the commits since the previous tag, so the
-          # "View details" changelog in wp-admin is never empty.
           gh release create "v$VER" \
-            "wp-admin-speedboost-$VER.zip" \
+            "dist/wp-admin-speedboost-$VER.zip" \
             --title "v$VER" \
-            --generate-notes
+            --notes-file notes.md

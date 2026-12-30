@@ -6,7 +6,7 @@
  * Only loaded when a security module is switched on, or in wp-admin. Nothing
  * here runs a query: the settings option is autoloaded.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -164,6 +164,21 @@ class WPASB_Security {
 	}
 
 	/**
+	 * Whether the connection comes from a private address and no trusted proxy
+	 * header explains it: a reverse proxy that hides the visitor's IP.
+	 *
+	 * @param array|null $server Defaults to $_SERVER (injectable for tests).
+	 */
+	public static function behind_unknown_proxy( $server = null ) {
+		self::load_ip();
+
+		$server = null === $server ? $_SERVER : $server;
+		$remote = isset( $server['REMOTE_ADDR'] ) && is_string( $server['REMOTE_ADDR'] ) ? $server['REMOTE_ADDR'] : '';
+
+		return WPASB_Security_IP::is_private( $remote ) && ! self::via_cloudflare( $server );
+	}
+
+	/**
 	 * Auto proxy mode. Only a logged-in administrator's request decides
 	 * whether the site is behind Cloudflare. A per-request guess would let
 	 * anyone forge CF-Connecting-IP on a site that is not behind Cloudflare
@@ -195,31 +210,19 @@ class WPASB_Security {
 	 * Another security plugin that limits logins. Reads active_plugins, which
 	 * is autoloaded.
 	 *
-	 * @return string Plugin name, '' when none.
+	 * @return string Plugin file, '' when none.
 	 */
 	public static function conflict() {
-		$known = [
-			'wordfence/wordfence.php'                                   => 'Wordfence',
-			'better-wp-security/better-wp-security.php'                 => 'Solid Security',
-			'ithemes-security-pro/ithemes-security-pro.php'             => 'Solid Security Pro',
-			'solid-security-pro/solid-security-pro.php'                 => 'Solid Security Pro',
-			'limit-login-attempts-reloaded/limit-login-attempts-reloaded.php' => 'Limit Login Attempts Reloaded',
-			'limit-login-attempts/limit-login-attempts.php'             => 'Limit Login Attempts',
-			'loginizer/loginizer.php'                                   => 'Loginizer',
-		];
-
-		$active = (array) get_option( 'active_plugins', [] );
-
-		if ( is_multisite() ) {
-			$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) );
-		}
-
-		foreach ( $known as $basename => $label ) {
-			if ( in_array( $basename, $active, true ) ) {
-				return $label;
-			}
-		}
-
-		return '';
+		return WPASB_Plugin::first_active(
+			[
+				'wordfence/wordfence.php',
+				'better-wp-security/better-wp-security.php',
+				'ithemes-security-pro/ithemes-security-pro.php',
+				'solid-security-pro/solid-security-pro.php',
+				'limit-login-attempts-reloaded/limit-login-attempts-reloaded.php',
+				'limit-login-attempts/limit-login-attempts.php',
+				'loginizer/loginizer.php',
+			]
+		);
 	}
 }

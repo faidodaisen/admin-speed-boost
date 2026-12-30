@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'disable-xmlrpc',
 	'name'        => 'Disable XML-RPC',
-	'description' => 'Turn off xmlrpc.php, pingbacks and the RSD link. Blocks a common brute-force and DDoS amplification target. Turn this OFF if you use the WordPress mobile app, Jetpack, or a remote publishing client.',
-	'default'     => true,
+	'description' => 'Turn off xmlrpc.php, pingbacks and the RSD link. Bots use xmlrpc.php to guess passwords and to attack other sites. Leave this off if you use the WordPress mobile app, Jetpack, or a remote publishing client.',
+	'default'     => false,
 	'init'        => function () {
 		add_filter( 'xmlrpc_enabled', '__return_false' );
 
@@ -24,7 +24,7 @@ return [
 		remove_action( 'wp_head', 'rsd_link' );
 		remove_action( 'wp_head', 'wlwmanifest_link' );
 
-		// Kill pingbacks, which ride on XML-RPC.
+		// Pingbacks use XML-RPC.
 		add_filter(
 			'wp_headers',
 			function ( $headers ) {
@@ -39,16 +39,19 @@ return [
 			return 'closed';
 		} );
 
-		// Return a hard 403 before WordPress parses the request body.
-		add_action(
-			'xmlrpc_call',
-			function () {
-				wp_die(
-					'XML-RPC is disabled on this site.',
-					'XML-RPC disabled',
-					[ 'response' => 403 ]
-				);
-			}
-		);
+		// xmlrpc.php itself answers 403 before WordPress parses the body.
+		if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) {
+			add_action(
+				'init',
+				function () {
+					status_header( 403 );
+					nocache_headers();
+					header( 'Content-Type: text/plain; charset=utf-8' );
+					echo 'XML-RPC is disabled on this site.';
+					exit;
+				},
+				0
+			);
+		}
 	},
 ];

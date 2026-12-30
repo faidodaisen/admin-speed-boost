@@ -6,23 +6,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'dashboard-widgets',
 	'name'        => 'Dashboard Widget Cleanup',
-	'description' => 'Remove WP news, Site Health, and known vendor widgets that fire HTTP probes on dashboard load.',
-	'default'     => true,
+	'description' => 'Remove WordPress news, Quick Draft and some widgets added by other plugins from the dashboard. Site Health stays.',
+	'default'     => false,
 	'init'        => function () {
 		add_action( 'wp_dashboard_setup', function () {
-			$kill = apply_filters( 'wpasb_dashboard_widgets_removed', [
+			$remove = apply_filters( 'wpasb_dashboard_widgets_removed', [
 				'dashboard_primary',
 				'dashboard_secondary',
 				'dashboard_quick_press',
 				'dashboard_incoming_links',
 				'dashboard_plugins',
 				'dashboard_recent_drafts',
-				'dashboard_site_health',
 				'rank_math_dashboard_widget',
 				'wpseo-dashboard-overview',
 			] );
 
-			foreach ( (array) $kill as $id ) {
+			foreach ( (array) $remove as $id ) {
 				foreach ( [ 'normal', 'side', 'column3', 'column4', 'advanced' ] as $context ) {
 					remove_meta_box( $id, 'dashboard', $context );
 				}

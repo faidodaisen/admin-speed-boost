@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 return [
 	'slug'        => 'disable-comments',
 	'name'        => 'Disable Comments Site-Wide',
-	'description' => 'Strip comments from every post type, hide the Comments admin area, drop comment REST routes, and kill the comment feed and pingbacks. Use for institutional or business sites.',
+	'description' => 'Turn off comments on every post type, along with the Comments screen, comment REST routes, the comment feed and pingbacks. For sites that never use comments.',
 	'default'     => false,
 	'init'        => function () {
 		add_action( 'init', function () {
@@ -64,13 +64,17 @@ return [
 
 		// "At a Glance" prints its own comment counter and links to edit-comments.php.
 		// dashboard_glance_items only covers custom rows, so the comment line is
-		// stripped from the rendered markup instead.
-		add_action( 'admin_head-index.php', function () {
-			echo '<style id="wpasb-hide-glance-comments">'
-				. '#dashboard_right_now .comment-count,'
-				. '#dashboard_right_now .comment-mod-count'
-				. '{display:none !important;}'
-				. '</style>';
+		// hidden with CSS instead.
+		add_action( 'admin_enqueue_scripts', function ( $hook ) {
+			if ( 'index.php' !== $hook ) {
+				return;
+			}
+			wp_register_style( 'wpasb-hide-glance-comments', false, [], WPASB_VERSION );
+			wp_enqueue_style( 'wpasb-hide-glance-comments' );
+			wp_add_inline_style(
+				'wpasb-hide-glance-comments',
+				'#dashboard_right_now .comment-count,#dashboard_right_now .comment-mod-count{display:none !important;}'
+			);
 		} );
 
 		add_action( 'admin_init', function () {
@@ -99,9 +103,8 @@ return [
 			return $endpoints;
 		}, 20 );
 
-		// Only suppress the comment feed link. The previous implementation removed
-		// feed_links_extra outright, which also killed category, tag, author and
-		// post-type archive feeds that have nothing to do with comments.
+		// Only the comment feed link. Removing feed_links_extra outright would
+		// also drop category, tag, author and post-type archive feeds.
 		add_filter( 'feed_links_show_comments_feed', '__return_false' );
 		add_filter( 'post_comments_feed_link', '__return_empty_string' );
 

@@ -1,13 +1,13 @@
 <?php
 /**
- * Security Headers (S6).
+ * Security Headers.
  *
  * Front end only: WordPress already sends X-Frame-Options on wp-admin and the
  * login page (send_frame_options_header), and `send_headers` does not fire
  * there, so nothing is sent twice. No Content-Security-Policy: a wrong one
  * breaks themes and plugins silently.
  *
- * @package WP_Admin_Speedboost
+ * @package FD_Admin_Speedboost
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
